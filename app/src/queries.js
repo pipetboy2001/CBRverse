@@ -1,0 +1,161 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import * as api from './api';
+import { LOCAL_SUPPORTED, deleteLocalSeries, isLocal, listLocal } from './localComics';
+
+export function useCatalogQuery(q, page, filter) {
+  return useQuery({
+    queryKey: ['catalog', q, page, filter],
+    queryFn: () => api.getCatalog(q, page, filter),
+    placeholderData: (previousData) => previousData,
+  });
+}
+
+export const seriesQuery = (slug, token) => ({
+  queryKey: ['series', slug, token || null],
+  queryFn: () => api.getSeries(slug, token),
+  enabled: !!slug,
+});
+
+// Where to resume: the first unread issue after the furthest one read, else any skipped one; -1 when all are read.
+export const nextUnread = ({ chapters, readSlugs }) => {
+  const read = chapters.map((ch) => readSlugs.includes(ch.slug));
+  const after = read.indexOf(false, read.lastIndexOf(true) + 1);
+  return after !== -1 ? after : read.indexOf(false);
+};
+
+export function useSeriesQuery(slug, token) {
+  return useQuery(seriesQuery(slug, token));
+}
+
+export const chapterQuery = (seriesSlug, chapterSlug) => ({
+  queryKey: ['chapter', seriesSlug, chapterSlug],
+  queryFn: () => api.getChapter(seriesSlug, chapterSlug),
+  enabled: !!seriesSlug && !!chapterSlug,
+});
+
+export function useLocalComicsQuery() {
+  return useQuery({ queryKey: ['local'], queryFn: listLocal, enabled: LOCAL_SUPPORTED });
+}
+
+export function useDeleteLocalMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteLocalSeries,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['local'] }),
+  });
+}
+
+export function useLibraryQuery(token) {
+  return useQuery({
+    queryKey: ['library', token],
+    queryFn: () => api.getLibrary(token),
+    enabled: !!token,
+  });
+}
+
+export function useMarkReadMutation(token) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => api.markRead(token, payload),
+    onSuccess: (_, { seriesSlug }) => {
+      queryClient.invalidateQueries({ queryKey: [isLocal(seriesSlug) ? 'local' : 'library'] });
+      queryClient.invalidateQueries({ queryKey: ['series', seriesSlug] });
+    },
+  });
+}
+
+export function useMarkUnreadMutation(token) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ seriesSlug, chapterSlug }) => api.markUnread(token, seriesSlug, chapterSlug),
+    onSuccess: (_, { seriesSlug }) => {
+      queryClient.invalidateQueries({ queryKey: [isLocal(seriesSlug) ? 'local' : 'library'] });
+      queryClient.invalidateQueries({ queryKey: ['series', seriesSlug] });
+    },
+  });
+}
+
+// Every user has this list; the bookmark button saves to it.
+export const DEFAULT_LIST = 'Mi lista';
+export const sortLists = (tags) => [
+  ...tags.filter((t) => t.name === DEFAULT_LIST),
+  ...tags.filter((t) => t.name !== DEFAULT_LIST),
+];
+
+export function useTagsQuery(token, seriesSlug) {
+  return useQuery({
+    queryKey: ['tags', token, seriesSlug || null],
+    queryFn: () => api.getTags(token, seriesSlug),
+    enabled: !!token,
+  });
+}
+
+export function useTagDetailQuery(token, tagId) {
+  return useQuery({
+    queryKey: ['tag', token, tagId],
+    queryFn: () => api.getTagDetail(token, tagId),
+    enabled: !!token && !!tagId,
+  });
+}
+
+export function useCreateTagMutation(token) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name) => api.createTag(token, name),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tags'] }),
+  });
+}
+
+export function useRenameTagMutation(token) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ tagId, name }) => api.renameTag(token, tagId, name),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tags'] }),
+  });
+}
+
+export function useDeleteTagMutation(token) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (tagId) => api.deleteTag(token, tagId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tags'] }),
+  });
+}
+
+export function useToggleTagSeriesMutation(token) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ tagId, add, series }) =>
+      add
+        ? api.addSeriesToTag(token, tagId, series)
+        : api.removeSeriesFromTag(token, tagId, series.seriesSlug),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tags'] });
+      queryClient.invalidateQueries({ queryKey: ['tag'] });
+    },
+  });
+}
+
+export function useAccountQuery(token) {
+  return useQuery({
+    queryKey: ['account', token],
+    queryFn: () => api.getAccount(token),
+    enabled: !!token,
+  });
+}
+
+export function useChangePasswordMutation(token) {
+  return useMutation({ mutationFn: (values) => api.changePassword(token, values) });
+}
+
+export function useDeleteAccountMutation(token) {
+  return useMutation({ mutationFn: (password) => api.deleteAccount(token, password) });
+}
+
+export function useLoginMutation() {
+  return useMutation({ mutationFn: ({ email, password }) => api.login(email, password) });
+}
+
+export function useRegisterMutation() {
+  return useMutation({ mutationFn: ({ email, password }) => api.register(email, password) });
+}
