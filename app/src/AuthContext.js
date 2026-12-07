@@ -4,7 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useLoginMutation, useRegisterMutation } from './queries';
 
 // expo-secure-store has no web implementation; fall back to localStorage there.
-const storage =
+export const storage =
   Platform.OS === 'web'
     ? {
         getItemAsync: async (key) => globalThis.localStorage?.getItem(key) ?? null,

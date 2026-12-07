@@ -17,13 +17,11 @@ export function useSeriesQuery(slug, token) {
   });
 }
 
-export function useChapterQuery(seriesSlug, chapterSlug) {
-  return useQuery({
-    queryKey: ['chapter', seriesSlug, chapterSlug],
-    queryFn: () => api.getChapter(seriesSlug, chapterSlug),
-    enabled: !!seriesSlug && !!chapterSlug,
-  });
-}
+export const chapterQuery = (seriesSlug, chapterSlug) => ({
+  queryKey: ['chapter', seriesSlug, chapterSlug],
+  queryFn: () => api.getChapter(seriesSlug, chapterSlug),
+  enabled: !!seriesSlug && !!chapterSlug,
+});
 
 export function useLibraryQuery(token) {
   return useQuery({
