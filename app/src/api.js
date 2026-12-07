@@ -1,8 +1,6 @@
 import { searchCatalog, getSeries as scrapeSeries, getChapterImages } from './scraper';
 
-// Cambia esto a la IP de tu PC en la red local, o a tu URL de Vercel
-// (ej. "https://vigneta.vercel.app"), cuando pruebes desde un celular.
-export const BASE_URL = 'http://localhost:3001';
+export const BASE_URL = 'https://vigneta.vercel.app';
 
 function authHeaders(token) {
   return token ? { Authorization: `Bearer ${token}` } : {};
