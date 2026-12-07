@@ -8,6 +8,8 @@ import CatalogScreen from './src/screens/CatalogScreen';
 import SeriesScreen from './src/screens/SeriesScreen';
 import ReaderScreen from './src/screens/ReaderScreen';
 import LibraryScreen from './src/screens/LibraryScreen';
+import TagsScreen from './src/screens/TagsScreen';
+import TagDetailScreen from './src/screens/TagDetailScreen';
 
 const Stack = createNativeStackNavigator();
 const queryClient = new QueryClient();
@@ -26,6 +28,8 @@ function RootNavigator() {
           <Stack.Screen name="Series" component={SeriesScreen} />
           <Stack.Screen name="Reader" component={ReaderScreen} />
           <Stack.Screen name="Library" component={LibraryScreen} options={{ title: 'Mi biblioteca' }} />
+          <Stack.Screen name="Tags" component={TagsScreen} options={{ title: 'Mis listas' }} />
+          <Stack.Screen name="TagDetail" component={TagDetailScreen} />
         </>
       )}
     </Stack.Navigator>

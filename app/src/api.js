@@ -57,3 +57,39 @@ export async function markRead(token, { seriesSlug, seriesTitle, cover, chapterS
   if (!res.ok) throw new Error(`markRead -> ${res.status}`);
   return res.json();
 }
+
+async function send(method, path, token, body) {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `${method} ${path} -> ${res.status}`);
+  return data;
+}
+
+export function getTags(token, seriesSlug) {
+  const qs = seriesSlug ? `?seriesSlug=${encodeURIComponent(seriesSlug)}` : '';
+  return get(`/api/tags${qs}`, token);
+}
+
+export function getTagDetail(token, tagId) {
+  return get(`/api/tags/${tagId}`, token);
+}
+
+export function createTag(token, name) {
+  return send('POST', '/api/tags', token, { name });
+}
+
+export function deleteTag(token, tagId) {
+  return send('DELETE', `/api/tags/${tagId}`, token);
+}
+
+export function addSeriesToTag(token, tagId, { seriesSlug, seriesTitle, cover }) {
+  return send('POST', `/api/tags/${tagId}/series`, token, { seriesSlug, seriesTitle, cover });
+}
+
+export function removeSeriesFromTag(token, tagId, seriesSlug) {
+  return send('DELETE', `/api/tags/${tagId}/series/${seriesSlug}`, token);
+}

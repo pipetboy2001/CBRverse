@@ -42,6 +42,9 @@ export default function CatalogScreen({ navigation }) {
           onSubmitEditing={search}
           returnKeyType="search"
         />
+        <Pressable style={styles.libBtn} onPress={() => navigation.navigate('Tags')}>
+          <Text style={styles.libBtnText}>Listas</Text>
+        </Pressable>
         <Pressable style={styles.libBtn} onPress={() => navigation.navigate('Library')}>
           <Text style={styles.libBtnText}>Mi biblioteca</Text>
         </Pressable>

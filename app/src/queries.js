@@ -44,6 +44,52 @@ export function useMarkReadMutation(token) {
   });
 }
 
+export function useTagsQuery(token, seriesSlug) {
+  return useQuery({
+    queryKey: ['tags', token, seriesSlug || null],
+    queryFn: () => api.getTags(token, seriesSlug),
+    enabled: !!token,
+  });
+}
+
+export function useTagDetailQuery(token, tagId) {
+  return useQuery({
+    queryKey: ['tag', token, tagId],
+    queryFn: () => api.getTagDetail(token, tagId),
+    enabled: !!token && !!tagId,
+  });
+}
+
+export function useCreateTagMutation(token) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name) => api.createTag(token, name),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tags'] }),
+  });
+}
+
+export function useDeleteTagMutation(token) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (tagId) => api.deleteTag(token, tagId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tags'] }),
+  });
+}
+
+export function useToggleTagSeriesMutation(token) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ tagId, add, series }) =>
+      add
+        ? api.addSeriesToTag(token, tagId, series)
+        : api.removeSeriesFromTag(token, tagId, series.seriesSlug),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tags'] });
+      queryClient.invalidateQueries({ queryKey: ['tag'] });
+    },
+  });
+}
+
 export function useLoginMutation() {
   return useMutation({ mutationFn: ({ email, password }) => api.login(email, password) });
 }
