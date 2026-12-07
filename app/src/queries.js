@@ -1,12 +1,11 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from './api';
 
-export function useCatalogQuery(q) {
-  return useInfiniteQuery({
-    queryKey: ['catalog', q],
-    queryFn: ({ pageParam }) => api.getCatalog(q, pageParam),
-    initialPageParam: 1,
-    getNextPageParam: (lastPage, pages) => (lastPage.hasNext ? pages.length + 1 : undefined),
+export function useCatalogQuery(q, page) {
+  return useQuery({
+    queryKey: ['catalog', q, page],
+    queryFn: () => api.getCatalog(q, page),
+    placeholderData: (previousData) => previousData,
   });
 }
 
