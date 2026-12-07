@@ -3,6 +3,7 @@ import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './src/AuthContext';
+import Logo from './src/Logo';
 import LoginScreen from './src/screens/LoginScreen';
 import CatalogScreen from './src/screens/CatalogScreen';
 import SeriesScreen from './src/screens/SeriesScreen';
@@ -24,7 +25,11 @@ function RootNavigator() {
         <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
       ) : (
         <>
-          <Stack.Screen name="Catalog" component={CatalogScreen} options={{ title: 'Comics' }} />
+          <Stack.Screen
+            name="Catalog"
+            component={CatalogScreen}
+            options={{ headerTitle: () => <Logo size={28} /> }}
+          />
           <Stack.Screen name="Series" component={SeriesScreen} />
           <Stack.Screen name="Reader" component={ReaderScreen} />
           <Stack.Screen name="Library" component={LibraryScreen} options={{ title: 'Mi biblioteca' }} />
