@@ -23,6 +23,12 @@ async function markRead({ userId, seriesSlug, seriesTitle, cover, chapterSlug, c
   `;
 }
 
+async function markUnread({ userId, seriesSlug, chapterSlug }) {
+  await sql`
+    DELETE FROM read_chapters WHERE user_id = ${userId} AND series_slug = ${seriesSlug} AND chapter_slug = ${chapterSlug}
+  `;
+}
+
 async function getReadChapterSlugs(userId, seriesSlug) {
   if (!userId) return [];
   const rows = await sql`
@@ -106,6 +112,7 @@ module.exports = {
   createUser,
   findUserByEmail,
   markRead,
+  markUnread,
   getReadChapterSlugs,
   getLibrary,
   getTags,

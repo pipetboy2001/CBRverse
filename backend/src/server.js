@@ -5,6 +5,7 @@ const {
   createUser,
   findUserByEmail,
   markRead,
+  markUnread,
   getReadChapterSlugs,
   getLibrary,
   getTags,
@@ -66,6 +67,15 @@ app.post('/api/read', requireAuth, async (req, res) => {
   }
   try {
     await markRead({ userId: req.userId, seriesSlug, seriesTitle, cover, chapterSlug, chapterTitle });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.delete('/api/read/:seriesSlug/:chapterSlug', requireAuth, async (req, res) => {
+  try {
+    await markUnread({ userId: req.userId, seriesSlug: req.params.seriesSlug, chapterSlug: req.params.chapterSlug });
     res.json({ ok: true });
   } catch (err) {
     res.status(502).json({ error: err.message });
