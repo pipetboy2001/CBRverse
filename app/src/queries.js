@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from './api';
+import { LOCAL_SUPPORTED, deleteLocalSeries, isLocal, listLocal } from './localComics';
 
 export function useCatalogQuery(q, page, filter) {
   return useQuery({
@@ -32,6 +33,18 @@ export const chapterQuery = (seriesSlug, chapterSlug) => ({
   enabled: !!seriesSlug && !!chapterSlug,
 });
 
+export function useLocalComicsQuery() {
+  return useQuery({ queryKey: ['local'], queryFn: listLocal, enabled: LOCAL_SUPPORTED });
+}
+
+export function useDeleteLocalMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteLocalSeries,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['local'] }),
+  });
+}
+
 export function useLibraryQuery(token) {
   return useQuery({
     queryKey: ['library', token],
@@ -45,7 +58,7 @@ export function useMarkReadMutation(token) {
   return useMutation({
     mutationFn: (payload) => api.markRead(token, payload),
     onSuccess: (_, { seriesSlug }) => {
-      queryClient.invalidateQueries({ queryKey: ['library'] });
+      queryClient.invalidateQueries({ queryKey: [isLocal(seriesSlug) ? 'local' : 'library'] });
       queryClient.invalidateQueries({ queryKey: ['series', seriesSlug] });
     },
   });
@@ -56,7 +69,7 @@ export function useMarkUnreadMutation(token) {
   return useMutation({
     mutationFn: ({ seriesSlug, chapterSlug }) => api.markUnread(token, seriesSlug, chapterSlug),
     onSuccess: (_, { seriesSlug }) => {
-      queryClient.invalidateQueries({ queryKey: ['library'] });
+      queryClient.invalidateQueries({ queryKey: [isLocal(seriesSlug) ? 'local' : 'library'] });
       queryClient.invalidateQueries({ queryKey: ['series', seriesSlug] });
     },
   });

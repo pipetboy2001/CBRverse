@@ -1,3 +1,4 @@
+import { isLocal, getLocalChapter, getLocalSeries, setLocalRead } from './localComics';
 import { searchCatalog, getSeries as scrapeSeries, getChapterImages } from './scraper';
 
 export const BASE_URL = 'https://vigneta.vercel.app';
@@ -38,6 +39,7 @@ export function getCatalog(q, page, filter) {
 }
 
 export async function getSeries(slug, token) {
+  if (isLocal(slug)) return getLocalSeries(slug);
   const [series, status] = await Promise.all([
     scrapeSeries(slug),
     get(`/api/read-status/${slug}`, token),
@@ -46,6 +48,7 @@ export async function getSeries(slug, token) {
 }
 
 export function getChapter(seriesSlug, chapterSlug) {
+  if (isLocal(seriesSlug)) return getLocalChapter(seriesSlug, chapterSlug);
   return getChapterImages(seriesSlug, chapterSlug);
 }
 
@@ -54,6 +57,7 @@ export function getLibrary(token) {
 }
 
 export async function markRead(token, { seriesSlug, seriesTitle, cover, chapterSlug, chapterTitle }) {
+  if (isLocal(seriesSlug)) return setLocalRead(seriesSlug, chapterSlug, true);
   const res = await fetch(`${BASE_URL}/api/read`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
@@ -64,6 +68,7 @@ export async function markRead(token, { seriesSlug, seriesTitle, cover, chapterS
 }
 
 export function markUnread(token, seriesSlug, chapterSlug) {
+  if (isLocal(seriesSlug)) return setLocalRead(seriesSlug, chapterSlug, false);
   return send('DELETE', `/api/read/${seriesSlug}/${chapterSlug}`, token);
 }
 

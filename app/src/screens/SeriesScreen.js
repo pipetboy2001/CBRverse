@@ -24,6 +24,7 @@ import {
   useMarkUnreadMutation,
 } from '../queries';
 import { useAuth } from '../AuthContext';
+import { isLocal } from '../localComics';
 import { useThemedStyles, useTheme } from '../theme';
 
 function AddToListModal({ visible, onClose, series }) {
@@ -197,7 +198,8 @@ function SeriesHeader({ series, onPressCta, onOpenModal }) {
           <Ionicons name="play" size={16} color={c.onPrimary} />
           <Text style={styles.ctaText}>{ctaLabel}</Text>
         </Pressable>
-        <BookmarkButton series={series} onOpenModal={onOpenModal} />
+        {/* lists live in the account; a comic on this device would be broken elsewhere */}
+        {!isLocal(series.slug) && <BookmarkButton series={series} onOpenModal={onOpenModal} />}
       </View>
     </View>
   );
@@ -288,7 +290,9 @@ export default function SeriesScreen({ route, navigation }) {
           );
         }}
       />
-      <AddToListModal visible={modalVisible} onClose={() => setModalVisible(false)} series={series} />
+      {!isLocal(slug) && (
+        <AddToListModal visible={modalVisible} onClose={() => setModalVisible(false)} series={series} />
+      )}
     </View>
   );
 }

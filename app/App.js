@@ -23,7 +23,7 @@ const Tab = createBottomTabNavigator();
 const queryClient = new QueryClient();
 
 const TAB_ICONS = {
-  Listas: 'bookmark',
+  Biblioteca: 'library',
   Historial: 'time',
   Explorar: 'compass',
   Configuracion: 'settings',
@@ -47,7 +47,7 @@ function MainTabs() {
         ),
       })}
     >
-      <Tab.Screen name="Listas" component={TagsScreen} options={{ title: 'Mis listas' }} />
+      <Tab.Screen name="Biblioteca" component={TagsScreen} options={{ title: 'Biblioteca' }} />
       <Tab.Screen name="Historial" component={LibraryScreen} options={{ title: 'Historial' }} />
       <Tab.Screen name="Explorar" component={CatalogScreen} options={{ tabBarLabel: 'Explorar' }} />
       <Tab.Screen name="Configuracion" component={SettingsScreen} options={{ title: 'Configuración' }} />

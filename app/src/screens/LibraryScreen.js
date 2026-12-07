@@ -4,7 +4,7 @@ import { View, Text, Image, FlatList, Pressable, StyleSheet, ActivityIndicator, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { nextUnread, seriesQuery, useLibraryQuery } from '../queries';
+import { nextUnread, seriesQuery, useLibraryQuery, useLocalComicsQuery } from '../queries';
 import { useAuth } from '../AuthContext';
 import { useThemedStyles, useTheme } from '../theme';
 
@@ -81,7 +81,11 @@ function HistoryRow({ item, navigation }) {
 
 export default function LibraryScreen({ navigation }) {
   const { token } = useAuth();
-  const { data: items = [], isLoading, refetch } = useLibraryQuery(token);
+  const { data: online = [], isLoading, refetch } = useLibraryQuery(token);
+  const { data: local = [] } = useLocalComicsQuery();
+  const items = [...online, ...local.filter((s) => s.lastReadAt)].sort(
+    (a, b) => new Date(b.lastReadAt) - new Date(a.lastReadAt)
+  );
   const insets = useSafeAreaInsets();
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
