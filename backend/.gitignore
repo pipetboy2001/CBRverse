@@ -5,3 +5,6 @@ data.sqlite
 
 .vercel
 .env*
+
+.vercel
+.env*

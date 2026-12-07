@@ -31,3 +31,6 @@ dist-ssr
 .vercel
 .expo/
 data.sqlite
+
+.vercel
+.env*
