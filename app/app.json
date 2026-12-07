@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "CBRverse",
-    "slug": "vigneta",
+    "slug": "cbrverse",
     "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -10,6 +10,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.pipetboy.cbrverse",
       "adaptiveIcon": {
         "backgroundColor": "#0a0a14",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -23,6 +24,11 @@
     "plugins": [
       "expo-secure-store",
       "expo-font"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "c4e6a07c-7818-46af-9ad5-2f02d53c76d0"
+      }
+    }
   }
 }

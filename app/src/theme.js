@@ -8,7 +8,7 @@ const SCHEME_KEY = 'theme_scheme';
 
 // Each scheme only picks an accent and a background per mode; every other token is derived in buildPalette.
 export const SCHEMES = [
-  { key: 'default', name: 'Viñeta', dark: ['#2f6ae8', '#111111'], light: ['#2f63d8', '#f7f8fc'] },
+  { key: 'default', name: 'CBRverse', dark: ['#2f6ae8', '#111111'], light: ['#2f63d8', '#f7f8fc'] },
   { key: 'dynamic', name: 'Dinámico', dark: ['#2f6ae8', '#111111'], light: ['#2f63d8', '#f7f8fc'] },
   { key: 'cappuccino', name: 'Capuchino', dark: ['#d4a373', '#1c1713'], light: ['#8b5e34', '#faf6f1'] },
   { key: 'greenApple', name: 'Manzana verde', dark: ['#7bd389', '#101612'], light: ['#2e7d32', '#f4faf4'] },

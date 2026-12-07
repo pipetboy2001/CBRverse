@@ -34,3 +34,4 @@ data.sqlite
 
 .vercel
 .env*
+CLAUDE.md
