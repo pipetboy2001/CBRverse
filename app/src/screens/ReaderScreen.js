@@ -1,0 +1,383 @@
+import { useEffect, useRef, useState } from 'react';
+import { View, Text, FlatList, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useQueries } from '@tanstack/react-query';
+import * as ScreenOrientation from 'expo-screen-orientation';
+import { chapterQuery, useMarkReadMutation } from '../queries';
+import { useAuth, storage } from '../AuthContext';
+import ZoomablePage from '../ZoomablePage';
+import PageTimeline from '../PageTimeline';
+import { useTheme } from '../theme';
+import {
+  READER_MODE_KEY as MODE_KEY,
+  READER_MODES as MODES,
+  READER_ORIENTATION_KEY,
+  READER_ORIENTATIONS,
+} from '../readerPrefs';
+
+const lockOrientation = (landscape) =>
+  ScreenOrientation.lockAsync(
+    landscape ? ScreenOrientation.OrientationLock.LANDSCAPE : ScreenOrientation.OrientationLock.PORTRAIT_UP
+  ).catch(() => {}); // not supported everywhere (e.g. some web browsers); reading still works
+
+export default function ReaderScreen({ route, navigation }) {
+  const { seriesSlug, seriesTitle, cover, chapters, index } = route.params;
+  const { token } = useAuth();
+  const insets = useSafeAreaInsets();
+  const { colors: c } = useTheme(); // reader chrome stays dark; only accents follow the theme
+  const markReadMutation = useMarkReadMutation(token);
+  const markedRef = useRef(new Set());
+  const listRef = useRef(null);
+  const restoreItem = useRef(0);
+  const [size, setSize] = useState(null);
+  const [mode, setMode] = useState('vertical');
+  const [landscape, setLandscape] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // Chapters are chained: the list holds chapters[index .. index + loadedCount - 1].
+  const [loadedCount, setLoadedCount] = useState(1);
+  const [current, setCurrent] = useState({ ci: index, page: 0 });
+
+  const results = useQueries({
+    queries: chapters
+      .slice(index, index + loadedCount)
+      .map((ch) => chapterQuery(seriesSlug, ch.slug)),
+  });
+
+  // Pages of every loaded chapter, each chapter followed by an "end of chapter" card.
+  const items = [];
+  const chapterStart = {};
+  for (const [k, r] of results.entries()) {
+    if (!r.data) break;
+    const ci = index + k;
+    chapterStart[ci] = items.length;
+    r.data.images.forEach((uri, page) => items.push({ type: 'page', uri, ci, page }));
+    items.push({ type: 'end', ci });
+  }
+  const pageCount = (ci) => results[ci - index]?.data?.images.length ?? 0;
+  const lastLoaded = index + loadedCount - 1;
+  const canLoadMore = lastLoaded < chapters.length - 1 && !!results[loadedCount - 1]?.data;
+  const loadNext = () => canLoadMore && setLoadedCount((c) => c + 1);
+
+  useEffect(() => {
+    storage.getItemAsync(MODE_KEY).then((m) => MODES[m] && setMode(m));
+    storage.getItemAsync(READER_ORIENTATION_KEY).then((o) => {
+      if (o !== 'landscape') return;
+      lockOrientation(true);
+      setLandscape(true);
+    });
+    return () => lockOrientation(false); // the rest of the app is portrait-only
+  }, []);
+
+  const currentChapter = chapters[current.ci];
+  const currentLoaded = current.ci in chapterStart;
+  useEffect(() => {
+    if (!currentLoaded || markedRef.current.has(currentChapter.slug)) return;
+    markedRef.current.add(currentChapter.slug);
+    markReadMutation.mutate({
+      seriesSlug,
+      seriesTitle,
+      cover,
+      chapterSlug: currentChapter.slug,
+      chapterTitle: currentChapter.title,
+    });
+  }, [currentChapter.slug, currentLoaded]);
+
+  const goTo = (newIndex) => {
+    restoreItem.current = 0;
+    setZoomed(false);
+    setLoadedCount(1);
+    setCurrent({ ci: newIndex, page: 0 });
+    navigation.setParams({ index: newIndex });
+  };
+
+  const currentItem = () => (chapterStart[current.ci] ?? 0) + current.page;
+
+  const changeMode = (m) => {
+    if (m === mode) return;
+    restoreItem.current = currentItem(); // the list remounts; keep the reader on the same page
+    setZoomed(false);
+    setMode(m);
+    storage.setItemAsync(MODE_KEY, m);
+  };
+
+  const toggleRotation = () => {
+    // Capture the page now: onLayout fires several times mid-rotation with transient sizes.
+    restoreItem.current = currentItem();
+    setZoomed(false);
+    lockOrientation(!landscape);
+    setLandscape(!landscape);
+    storage.setItemAsync(READER_ORIENTATION_KEY, landscape ? 'portrait' : 'landscape');
+  };
+
+
+  const jumpTo = (page) => {
+    setZoomed(false);
+    listRef.current?.scrollToIndex({ index: chapterStart[current.ci] + page, animated: false });
+  };
+
+  const onViewableItemsChanged = useRef(({ viewableItems }) => {
+    const seen = viewableItems.find((v) => v.item?.type === 'page');
+    if (seen) setCurrent({ ci: seen.item.ci, page: seen.item.page });
+  }).current;
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 60 }).current;
+
+  const paged = mode === 'paged';
+  const ready = items.length > 0 && size;
+  const failed = results[0]?.isError;
+  const pageW = size?.width;
+  const pageH = paged ? size?.height : pageW * 1.5;
+  const total = pageCount(current.ci);
+  // Book mode keeps pages clear of the camera cutout: on top in portrait, on a side in landscape.
+  const wide = pageW > size?.height;
+  const insetX = paged && wide ? Math.max(insets.left, insets.right) : 0;
+  const insetY = paged && !wide ? insets.top : 0;
+  const barInsets = { paddingLeft: insets.left + 12, paddingRight: insets.right + 12 };
+
+  const renderEndCard = (ci) => {
+    const next = chapters[ci + 1];
+    const nextLoaded = ci + 1 in chapterStart;
+    return (
+      <View style={[styles.endCard, { width: pageW, height: pageH }]}>
+        <Text style={styles.endLabel}>Finalizado</Text>
+        <Text style={styles.endTitle}>{chapters[ci].title}</Text>
+        <View style={[styles.endDivider, { backgroundColor: c.primary }]} />
+        {next ? (
+          <>
+            <Text style={styles.endLabel}>Siguiente</Text>
+            <Text style={styles.endTitle}>{next.title}</Text>
+            {nextLoaded ? (
+              <Text style={styles.endHint}>
+                <Ionicons name={paged ? 'arrow-forward' : 'arrow-down'} size={13} /> Sigue{' '}
+                {paged ? 'deslizando' : 'bajando'} para empezar
+              </Text>
+            ) : (
+              <ActivityIndicator color={c.primary} style={{ marginTop: 16 }} />
+            )}
+          </>
+        ) : (
+          <Text style={styles.endHint}>No hay más números por ahora</Text>
+        )}
+      </View>
+    );
+  };
+
+  return (
+    <View style={styles.container} onLayout={(e) => setSize(e.nativeEvent.layout)}>
+      <StatusBar style="light" hidden={!controlsVisible} />
+      {failed ? (
+        <Text style={styles.error}>No se pudo cargar el número.</Text>
+      ) : !ready ? (
+        <ActivityIndicator style={{ flex: 1 }} color="#fff" />
+      ) : (
+        <FlatList
+          key={`${mode}-${index}-${pageW}`}
+          ref={listRef}
+          data={items}
+          horizontal={paged}
+          pagingEnabled={paged}
+          scrollEnabled={!zoomed}
+          showsHorizontalScrollIndicator={false}
+          initialScrollIndex={Math.min(restoreItem.current, items.length - 1)}
+          getItemLayout={(_, i) => {
+            const length = paged ? pageW : pageH;
+            return { length, offset: length * i, index: i };
+          }}
+          keyExtractor={(item) => `${item.ci}-${item.type}-${item.page ?? ''}`}
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={viewabilityConfig}
+          onEndReached={loadNext}
+          onEndReachedThreshold={3}
+          windowSize={5}
+          renderItem={({ item }) =>
+            item.type === 'end' ? (
+              renderEndCard(item.ci)
+            ) : (
+              <ZoomablePage
+                uri={item.uri}
+                width={pageW}
+                height={pageH}
+                insetX={insetX}
+                insetY={insetY}
+                onTap={() => setControlsVisible((v) => !v)}
+                onZoomChange={setZoomed}
+              />
+            )
+          }
+        />
+      )}
+
+      {controlsVisible && (
+        <>
+          <View style={[styles.topBar, barInsets, { paddingTop: insets.top + 8 }]}>
+            <Pressable
+              onPress={() => navigation.goBack()}
+              style={styles.iconBtn}
+              hitSlop={10}
+              accessibilityLabel="Volver"
+            >
+              <Ionicons name="arrow-back" size={22} color="#fff" />
+            </Pressable>
+            <View style={{ flex: 1, marginHorizontal: 8 }}>
+              <Text style={styles.topTitle} numberOfLines={1}>
+                {currentChapter.title}
+              </Text>
+              {total > 0 && (
+                <Text style={styles.topSubtitle}>
+                  Página {current.page + 1} de {total}
+                </Text>
+              )}
+            </View>
+          </View>
+
+          <View style={[styles.bottomBar, barInsets, { paddingBottom: insets.bottom + 8 }]}>
+            {settingsOpen && (
+              <View style={styles.settings}>
+                <Text style={styles.settingsLabel}>Modo de lectura</Text>
+                <View style={styles.segment}>
+                  {Object.entries(MODES).map(([key, m]) => (
+                    <Pressable
+                      key={key}
+                      onPress={() => changeMode(key)}
+                      style={[styles.segmentBtn, mode === key && { backgroundColor: c.primary }]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: mode === key }}
+                    >
+                      <Ionicons name={m.icon} size={16} color={mode === key ? c.onPrimary : '#fff'} />
+                      <Text style={[styles.segmentText, mode === key && { color: c.onPrimary }]}>{m.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={styles.settingsHint}>{MODES[mode].hint}</Text>
+                <Text style={styles.settingsLabel}>Zoom</Text>
+                <Text style={styles.settingsHint}>
+                  Pellizca o toca dos veces una página para acercar. Arrastra para moverte y toca dos veces para volver.
+                </Text>
+              </View>
+            )}
+
+            {total > 0 && (
+              <View style={styles.timelineRow}>
+                <Pressable
+                  disabled={current.ci <= 0}
+                  onPress={() => goTo(current.ci - 1)}
+                  style={[styles.roundBtn, current.ci <= 0 && styles.disabled]}
+                  accessibilityLabel="Número anterior"
+                >
+                  <Ionicons name="chevron-back" size={22} color="#fff" />
+                </Pressable>
+                <PageTimeline page={current.page} total={total} onChange={jumpTo} />
+                <Pressable
+                  disabled={current.ci >= chapters.length - 1}
+                  onPress={() => goTo(current.ci + 1)}
+                  style={[styles.roundBtn, current.ci >= chapters.length - 1 && styles.disabled]}
+                  accessibilityLabel="Número siguiente"
+                >
+                  <Ionicons name="chevron-forward" size={22} color="#fff" />
+                </Pressable>
+              </View>
+            )}
+
+            <View style={styles.actionsRow}>
+              <ActionButton
+                icon={settingsOpen ? 'close' : 'settings-outline'}
+                label="Ajustes"
+                active={settingsOpen}
+                onPress={() => setSettingsOpen((o) => !o)}
+              />
+              <ActionButton
+                icon={MODES[mode].icon}
+                label={MODES[mode].label}
+                onPress={() => changeMode(paged ? 'vertical' : 'paged')}
+              />
+              <ActionButton
+                icon={READER_ORIENTATIONS[landscape ? 'portrait' : 'landscape'].icon}
+                label={READER_ORIENTATIONS[landscape ? 'portrait' : 'landscape'].label}
+                onPress={toggleRotation}
+              />
+            </View>
+          </View>
+        </>
+      )}
+    </View>
+  );
+}
+
+function ActionButton({ icon, label, active, onPress }) {
+  return (
+    <Pressable onPress={onPress} style={[styles.actionBtn, active && styles.actionBtnActive]} accessibilityRole="button">
+      <Ionicons name={icon} size={20} color="#fff" />
+      <Text style={styles.actionText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#000' },
+  error: { color: '#f66', textAlign: 'center', marginTop: 120 },
+  disabled: { opacity: 0.35 },
+  endCard: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32, gap: 6 },
+  endLabel: { color: '#888', fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1 },
+  endTitle: { color: '#fff', fontSize: 22, fontWeight: '700', textAlign: 'center' },
+  endDivider: { width: 48, height: 2, marginVertical: 24 },
+  endHint: { color: '#777', fontSize: 13, marginTop: 20 },
+  topBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingBottom: 10,
+    backgroundColor: 'rgba(0,0,0,0.85)',
+  },
+  iconBtn: { padding: 6 },
+  topTitle: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  topSubtitle: { color: 'rgba(255,255,255,0.85)', fontSize: 12, marginTop: 2 },
+  bottomBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingTop: 10,
+    gap: 10,
+    backgroundColor: 'rgba(0,0,0,0.85)',
+  },
+  timelineRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  roundBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#1f1f1f',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  actionsRow: { flexDirection: 'row', gap: 8 },
+  actionBtn: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 10 },
+  actionBtnActive: { backgroundColor: '#1f1f1f' },
+  actionText: { color: '#ddd', fontSize: 12, fontWeight: '600' },
+  settings: {
+    backgroundColor: '#1b1b1b',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#2a2a2a',
+    padding: 16,
+    gap: 8,
+  },
+  settingsLabel: { color: '#aaa', fontSize: 12, fontWeight: '700', textTransform: 'uppercase', marginTop: 4 },
+  settingsHint: { color: '#888', fontSize: 13, lineHeight: 18 },
+  segment: { flexDirection: 'row', backgroundColor: '#111', borderRadius: 10, padding: 4, gap: 4 },
+  segmentBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  segmentText: { color: '#fff', fontWeight: '600' },
+});
