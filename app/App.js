@@ -13,7 +13,6 @@ import SeriesScreen from './src/screens/SeriesScreen';
 import ReaderScreen from './src/screens/ReaderScreen';
 import LibraryScreen from './src/screens/LibraryScreen';
 import TagsScreen from './src/screens/TagsScreen';
-import TagDetailScreen from './src/screens/TagDetailScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 
 const Stack = createNativeStackNavigator();
@@ -73,7 +72,6 @@ function RootNavigator() {
           <Stack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
           <Stack.Screen name="Series" component={SeriesScreen} />
           <Stack.Screen name="Reader" component={ReaderScreen} options={{ headerShown: false }} />
-          <Stack.Screen name="TagDetail" component={TagDetailScreen} />
         </>
       )}
     </Stack.Navigator>

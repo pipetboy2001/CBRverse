@@ -53,6 +53,13 @@ export function useMarkUnreadMutation(token) {
   });
 }
 
+// Every user has this list; the bookmark button saves to it.
+export const DEFAULT_LIST = 'Mi lista';
+export const sortLists = (tags) => [
+  ...tags.filter((t) => t.name === DEFAULT_LIST),
+  ...tags.filter((t) => t.name !== DEFAULT_LIST),
+];
+
 export function useTagsQuery(token, seriesSlug) {
   return useQuery({
     queryKey: ['tags', token, seriesSlug || null],

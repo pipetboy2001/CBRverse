@@ -13,6 +13,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
+  DEFAULT_LIST,
+  sortLists,
   useSeriesQuery,
   useTagsQuery,
   useCreateTagMutation,
@@ -25,7 +27,8 @@ import { useThemedStyles, useTheme } from '../theme';
 
 function AddToListModal({ visible, onClose, series }) {
   const { token } = useAuth();
-  const { data: tags = [] } = useTagsQuery(token, series?.slug);
+  const { data } = useTagsQuery(token, series?.slug);
+  const tags = sortLists(data ?? []);
   const createTag = useCreateTagMutation(token);
   const toggle = useToggleTagSeriesMutation(token);
   const [newTagName, setNewTagName] = useState('');
@@ -49,7 +52,7 @@ function AddToListModal({ visible, onClose, series }) {
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <Pressable style={styles.modalBackdrop} onPress={onClose} />
       <View style={styles.modalSheet}>
-        <Text style={styles.modalTitle}>Agregar a lista</Text>
+        <Text style={styles.modalTitle}>Guardar en listas</Text>
         <FlatList
           data={tags}
           keyExtractor={(t) => String(t.id)}
@@ -59,7 +62,7 @@ function AddToListModal({ visible, onClose, series }) {
               style={styles.tagRow}
               onPress={() => toggle.mutate({ tagId: item.id, add: !item.hasSeries, series: seriesPayload })}
             >
-              <Text style={styles.tagCheckbox}>{item.hasSeries ? '[x]' : '[ ]'}</Text>
+              <Ionicons name={item.hasSeries ? 'checkbox' : 'square-outline'} size={22} color={c.primary} />
               <Text style={styles.tagName}>{item.name}</Text>
             </Pressable>
           )}
@@ -84,6 +87,45 @@ function AddToListModal({ visible, onClose, series }) {
         </Pressable>
       </View>
     </Modal>
+  );
+}
+
+// Tap: toggle the default list. Long press: pick lists.
+function BookmarkButton({ series, onOpenModal }) {
+  const { token } = useAuth();
+  const { data: tags, isSuccess } = useTagsQuery(token, series.slug);
+  const createTag = useCreateTagMutation(token);
+  const toggle = useToggleTagSeriesMutation(token);
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const defaultTag = tags?.find((t) => t.name === DEFAULT_LIST);
+  const saved = !!defaultTag?.hasSeries;
+  const busy = createTag.isPending || toggle.isPending;
+
+  const toggleIn = (tag) =>
+    toggle.mutate({
+      tagId: tag.id,
+      add: !saved,
+      series: { seriesSlug: series.slug, seriesTitle: series.title, cover: series.cover },
+    });
+  const onPress = () =>
+    defaultTag ? toggleIn(defaultTag) : createTag.mutate(DEFAULT_LIST, { onSuccess: toggleIn });
+
+  return (
+    <Pressable
+      style={[styles.addToListBtn, saved && { backgroundColor: c.primary }]}
+      onPress={onPress}
+      onLongPress={onOpenModal}
+      disabled={!isSuccess || busy}
+      accessibilityLabel={saved ? `Quitar de ${DEFAULT_LIST}` : `Guardar en ${DEFAULT_LIST}`}
+      accessibilityHint="Manten presionado para elegir otras listas"
+    >
+      {busy ? (
+        <ActivityIndicator size="small" color={saved ? c.onPrimary : c.primary} />
+      ) : (
+        <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={18} color={saved ? c.onPrimary : c.primary} />
+      )}
+    </Pressable>
   );
 }
 
@@ -136,9 +178,7 @@ function SeriesHeader({ series, readSet, onPressCta, onOpenModal }) {
           <Ionicons name="play" size={16} color={c.onPrimary} />
           <Text style={styles.ctaText}>{ctaLabel}</Text>
         </Pressable>
-        <Pressable style={styles.addToListBtn} onPress={onOpenModal}>
-          <Ionicons name="bookmark-outline" size={16} color={c.primary} />
-        </Pressable>
+        <BookmarkButton series={series} onOpenModal={onOpenModal} />
       </View>
     </View>
   );
@@ -288,7 +328,6 @@ const makeStyles = (c) =>
   modalTitle: { color: c.text, fontSize: 18, fontWeight: '700', marginBottom: 12 },
   modalEmpty: { color: c.textMuted, paddingVertical: 12 },
   tagRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, gap: 10 },
-  tagCheckbox: { color: c.primary, fontSize: 15, width: 28 },
   tagName: { color: c.text, fontSize: 15 },
   newTagRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   newTagInput: {
