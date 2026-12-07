@@ -1,6 +1,8 @@
 // Scraping del lado del cliente: marmota.me bloquea las IPs de datacenter
 // (Vercel incluido), pero no las IPs residenciales/moviles de los usuarios.
-import * as cheerio from 'cheerio';
+// node-html-parser (no cheerio): cheerio tira de undici/node:stream, que no
+// existe en el runtime nativo de React Native.
+import { parse } from 'node-html-parser';
 
 const BASE = 'https://marmota.me';
 const UA =
@@ -19,20 +21,30 @@ function slugFromUrl(url) {
   return url.replace(/\/+$/, '').split('/').pop();
 }
 
+function text(el) {
+  return el ? el.text.trim() : '';
+}
+
+function attr(el, name) {
+  return el ? el.getAttribute(name) : null;
+}
+
 function parseCatalogPage(html) {
-  const $ = cheerio.load(html);
+  const root = parse(html);
   const items = [];
-  const containers = $('.page-item-detail').length ? $('.page-item-detail') : $('.row.c-tabs-item__content');
-  containers.each((_, el) => {
-    const link = $(el).find('.post-title a').first();
-    const title = link.text().trim();
-    const seriesUrl = link.attr('href');
+  let containers = root.querySelectorAll('.page-item-detail');
+  if (!containers.length) containers = root.querySelectorAll('.row.c-tabs-item__content');
+  containers.forEach((el) => {
+    const link = el.querySelector('.post-title a');
+    const title = text(link);
+    const seriesUrl = attr(link, 'href');
     if (!title || !seriesUrl) return;
-    const img = $(el).find('img').first();
-    const cover = img.attr('data-src') || img.attr('src') || null;
+    const img = el.querySelector('img');
+    const cover = attr(img, 'data-src') || attr(img, 'src');
     items.push({ slug: slugFromUrl(seriesUrl), title, cover: cover ? cover.trim() : null });
   });
-  const hasNext = $('.wp-pagenavi a, nav.navigation a').length > 0;
+  const hasNext =
+    root.querySelectorAll('.wp-pagenavi a').length > 0 || root.querySelectorAll('nav.navigation a').length > 0;
   return { items, hasNext };
 }
 
@@ -50,19 +62,20 @@ export async function searchCatalog({ q = '', page = 1 }) {
 export async function getSeries(slug) {
   const seriesUrl = `${BASE}/comic/${slug}/`;
   const html = await fetchHtml(seriesUrl);
-  const $ = cheerio.load(html);
-  const title = $('.post-title h1').first().text().trim() || $('title').text().trim();
-  const cover = $('.summary_image img').first().attr('data-src') || $('.summary_image img').first().attr('src') || null;
-  const description = $('.summary__content').first().text().trim() || null;
+  const root = parse(html);
+  const title = text(root.querySelector('.post-title h1')) || text(root.querySelector('title'));
+  const coverImg = root.querySelector('.summary_image img');
+  const cover = attr(coverImg, 'data-src') || attr(coverImg, 'src') || null;
+  const description = text(root.querySelector('.summary__content')) || null;
 
   const chaptersHtml = await fetchHtml(`${seriesUrl}ajax/chapters/?t=1`, { method: 'POST' });
-  const $c = cheerio.load(chaptersHtml);
+  const chaptersRoot = parse(chaptersHtml);
   const chapters = [];
-  $c('li.wp-manga-chapter').each((_, el) => {
-    const a = $c(el).find('a').first();
-    const chapterTitle = a.text().trim();
-    const chapterUrl = a.attr('href');
-    const date = $c(el).find('.chapter-release-date i').first().text().trim() || null;
+  chaptersRoot.querySelectorAll('li.wp-manga-chapter').forEach((el) => {
+    const a = el.querySelector('a');
+    const chapterTitle = text(a);
+    const chapterUrl = attr(a, 'href');
+    const date = text(el.querySelector('.chapter-release-date i')) || null;
     if (!chapterTitle || !chapterUrl) return;
     chapters.push({ slug: slugFromUrl(chapterUrl), title: chapterTitle, date });
   });
@@ -74,12 +87,13 @@ export async function getSeries(slug) {
 export async function getChapterImages(seriesSlug, chapterSlug) {
   const url = `${BASE}/comic/${seriesSlug}/${chapterSlug}/`;
   const html = await fetchHtml(url);
-  const $ = cheerio.load(html);
+  const root = parse(html);
   const images = [];
-  $('img.wp-manga-chapter-img').each((_, el) => {
-    const src = $(el).attr('data-src') || $(el).attr('src');
+  root.querySelectorAll('img.wp-manga-chapter-img').forEach((el) => {
+    const src = attr(el, 'data-src') || attr(el, 'src');
     if (src) images.push(src.trim());
   });
-  const title = $('.c-breadcrumb .breadcrumb li').last().text().trim() || chapterSlug;
+  const crumbs = root.querySelectorAll('.c-breadcrumb .breadcrumb li');
+  const title = text(crumbs[crumbs.length - 1]) || chapterSlug;
   return { title, images };
 }
