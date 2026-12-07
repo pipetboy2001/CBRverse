@@ -2,7 +2,19 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const { searchCatalog, getSeries, getChapterImages } = require('./scraper');
-const { createUser, findUserByEmail, markRead, getReadChapterSlugs, getLibrary } = require('./db');
+const {
+  createUser,
+  findUserByEmail,
+  markRead,
+  getReadChapterSlugs,
+  getLibrary,
+  getTags,
+  createTag,
+  deleteTag,
+  getTagWithSeries,
+  addSeriesToTag,
+  removeSeriesFromTag,
+} = require('./db');
 const { hashPassword, comparePassword, signToken, requireAuth, optionalAuth } = require('./auth');
 
 const app = express();
@@ -85,6 +97,65 @@ app.post('/api/read', requireAuth, async (req, res) => {
 app.get('/api/library', requireAuth, async (req, res) => {
   try {
     res.json(await getLibrary(req.userId));
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.get('/api/tags', requireAuth, async (req, res) => {
+  try {
+    res.json(await getTags(req.userId, req.query.seriesSlug));
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.post('/api/tags', requireAuth, async (req, res) => {
+  const name = (req.body?.name || '').trim();
+  if (!name) return res.status(400).json({ error: 'name required' });
+  try {
+    res.json(await createTag(req.userId, name));
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.delete('/api/tags/:id', requireAuth, async (req, res) => {
+  try {
+    await deleteTag(req.userId, req.params.id);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.get('/api/tags/:id', requireAuth, async (req, res) => {
+  try {
+    const tag = await getTagWithSeries(req.userId, req.params.id);
+    if (!tag) return res.status(404).json({ error: 'not found' });
+    res.json(tag);
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.post('/api/tags/:id/series', requireAuth, async (req, res) => {
+  const { seriesSlug, seriesTitle, cover } = req.body || {};
+  if (!seriesSlug || !seriesTitle) return res.status(400).json({ error: 'missing fields' });
+  try {
+    const ok = await addSeriesToTag(req.userId, req.params.id, { seriesSlug, seriesTitle, cover });
+    if (!ok) return res.status(404).json({ error: 'not found' });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.delete('/api/tags/:id/series/:seriesSlug', requireAuth, async (req, res) => {
+  try {
+    const ok = await removeSeriesFromTag(req.userId, req.params.id, req.params.seriesSlug);
+    if (!ok) return res.status(404).json({ error: 'not found' });
+    res.json({ ok: true });
   } catch (err) {
     res.status(502).json({ error: err.message });
   }

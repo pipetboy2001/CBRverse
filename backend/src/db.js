@@ -40,4 +40,78 @@ async function getLibrary(userId) {
   `;
 }
 
-module.exports = { createUser, findUserByEmail, markRead, getReadChapterSlugs, getLibrary };
+async function getTags(userId, seriesSlug) {
+  if (seriesSlug) {
+    return sql`
+      SELECT t.id, t.name,
+             COUNT(ts.series_slug) AS "seriesCount",
+             bool_or(ts.series_slug = ${seriesSlug}) AS "hasSeries"
+      FROM tags t
+      LEFT JOIN tag_series ts ON ts.tag_id = t.id
+      WHERE t.user_id = ${userId}
+      GROUP BY t.id, t.name ORDER BY t.name
+    `;
+  }
+  return sql`
+    SELECT t.id, t.name, COUNT(ts.series_slug) AS "seriesCount"
+    FROM tags t LEFT JOIN tag_series ts ON ts.tag_id = t.id
+    WHERE t.user_id = ${userId}
+    GROUP BY t.id, t.name ORDER BY t.name
+  `;
+}
+
+async function createTag(userId, name) {
+  const rows = await sql`
+    INSERT INTO tags (user_id, name) VALUES (${userId}, ${name})
+    ON CONFLICT (user_id, name) DO UPDATE SET name = excluded.name
+    RETURNING id, name
+  `;
+  return rows[0];
+}
+
+async function deleteTag(userId, tagId) {
+  await sql`DELETE FROM tags WHERE id = ${tagId} AND user_id = ${userId}`;
+}
+
+async function getTagWithSeries(userId, tagId) {
+  const tagRows = await sql`SELECT id, name FROM tags WHERE id = ${tagId} AND user_id = ${userId}`;
+  const tag = tagRows[0];
+  if (!tag) return null;
+  const series = await sql`
+    SELECT series_slug AS slug, series_title AS title, cover
+    FROM tag_series WHERE tag_id = ${tagId} ORDER BY added_at DESC
+  `;
+  return { ...tag, series };
+}
+
+async function addSeriesToTag(userId, tagId, { seriesSlug, seriesTitle, cover }) {
+  const tagRows = await sql`SELECT id FROM tags WHERE id = ${tagId} AND user_id = ${userId}`;
+  if (!tagRows[0]) return false;
+  await sql`
+    INSERT INTO tag_series (tag_id, series_slug, series_title, cover)
+    VALUES (${tagId}, ${seriesSlug}, ${seriesTitle}, ${cover || null})
+    ON CONFLICT (tag_id, series_slug) DO NOTHING
+  `;
+  return true;
+}
+
+async function removeSeriesFromTag(userId, tagId, seriesSlug) {
+  const tagRows = await sql`SELECT id FROM tags WHERE id = ${tagId} AND user_id = ${userId}`;
+  if (!tagRows[0]) return false;
+  await sql`DELETE FROM tag_series WHERE tag_id = ${tagId} AND series_slug = ${seriesSlug}`;
+  return true;
+}
+
+module.exports = {
+  createUser,
+  findUserByEmail,
+  markRead,
+  getReadChapterSlugs,
+  getLibrary,
+  getTags,
+  createTag,
+  deleteTag,
+  getTagWithSeries,
+  addSeriesToTag,
+  removeSeriesFromTag,
+};
