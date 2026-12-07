@@ -1,16 +1,18 @@
-import { useEffect, useState } from 'react';
-import { View, Text, Image, FlatList, Pressable, StyleSheet } from 'react-native';
-import { getLibrary } from '../api';
+import { useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { View, Text, Image, FlatList, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { useLibraryQuery } from '../queries';
+import { useAuth } from '../AuthContext';
 
 export default function LibraryScreen({ navigation }) {
-  const [items, setItems] = useState([]);
+  const { token, logout } = useAuth();
+  const { data: items = [], isLoading, refetch } = useLibraryQuery(token);
 
-  useEffect(() => {
-    const unsub = navigation.addListener('focus', () => {
-      getLibrary().then(setItems).catch((e) => console.warn(e));
-    });
-    return unsub;
-  }, [navigation]);
+  useFocusEffect(
+    useCallback(() => {
+      refetch();
+    }, [refetch])
+  );
 
   return (
     <FlatList
@@ -18,8 +20,17 @@ export default function LibraryScreen({ navigation }) {
       data={items}
       keyExtractor={(i) => i.slug}
       contentContainerStyle={{ padding: 12 }}
+      ListHeaderComponent={
+        <Pressable onPress={logout} style={styles.logout}>
+          <Text style={styles.logoutText}>Cerrar sesion</Text>
+        </Pressable>
+      }
       ListEmptyComponent={
-        <Text style={styles.empty}>Todavia no has leido nada. Busca un comic y empieza a leer.</Text>
+        isLoading ? (
+          <ActivityIndicator color="#fff" style={{ marginTop: 40 }} />
+        ) : (
+          <Text style={styles.empty}>Todavia no has leido nada. Busca un comic y empieza a leer.</Text>
+        )
       }
       renderItem={({ item }) => (
         <Pressable
@@ -39,6 +50,8 @@ export default function LibraryScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#111' },
+  logout: { alignSelf: 'flex-end', padding: 8, marginBottom: 8 },
+  logoutText: { color: '#f66' },
   empty: { color: '#777', textAlign: 'center', marginTop: 40 },
   row: { flexDirection: 'row', gap: 12, marginBottom: 12, alignItems: 'center' },
   cover: { width: 56, height: 84, borderRadius: 6, backgroundColor: '#333' },

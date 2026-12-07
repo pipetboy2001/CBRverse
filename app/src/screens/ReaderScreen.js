@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,49 +9,43 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from 'react-native';
-import { getChapter, markRead } from '../api';
+import { useChapterQuery, useMarkReadMutation } from '../queries';
+import { useAuth } from '../AuthContext';
 
 export default function ReaderScreen({ route, navigation }) {
   const { seriesSlug, seriesTitle, cover, chapters, index } = route.params;
   const chapter = chapters[index];
-  const [images, setImages] = useState(null);
+  const { token } = useAuth();
   const { width } = useWindowDimensions();
+  const { data, isLoading } = useChapterQuery(seriesSlug, chapter.slug);
+  const markReadMutation = useMarkReadMutation(token);
+  const markedRef = useRef(null);
 
   useEffect(() => {
     navigation.setOptions({ title: chapter.title });
-    let cancelled = false;
-    setImages(null);
-    getChapter(seriesSlug, chapter.slug).then((data) => {
-      if (cancelled) return;
-      setImages(data.images);
-      markRead({
+  }, [chapter.title]);
+
+  useEffect(() => {
+    if (data && markedRef.current !== chapter.slug) {
+      markedRef.current = chapter.slug;
+      markReadMutation.mutate({
         seriesSlug,
         seriesTitle,
         cover,
         chapterSlug: chapter.slug,
         chapterTitle: chapter.title,
-      }).catch((e) => console.warn(e));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [chapter.slug]);
+      });
+    }
+  }, [data, chapter.slug]);
 
-  const goTo = (newIndex) => {
-    navigation.setParams({ index: newIndex });
-  };
+  const goTo = (newIndex) => navigation.setParams({ index: newIndex });
 
-  if (!images) return <ActivityIndicator style={{ flex: 1 }} color="#fff" />;
+  if (isLoading || !data) return <ActivityIndicator style={{ flex: 1 }} color="#fff" />;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 24 }}>
-      {images.map((uri, i) => (
-        <Image
-          key={i}
-          source={{ uri }}
-          style={{ width, height: width * 1.5 }}
-          resizeMode="contain"
-        />
+      {data.images.map((uri, i) => (
+        <Image key={i} source={{ uri }} style={{ width, height: width * 1.5 }} resizeMode="contain" />
       ))}
       <View style={styles.navRow}>
         <Pressable
