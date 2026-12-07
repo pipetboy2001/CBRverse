@@ -2,6 +2,29 @@ const { neon } = require('@neondatabase/serverless');
 
 const sql = neon(process.env.DATABASE_URL);
 
+// Sin la tabla (migración pendiente) no se limita, para no dejar a nadie sin entrar.
+const ignoreMissingTable = (err) => {
+  if (err.code !== '42P01') throw err;
+  console.error('Falta la tabla auth_attempts: aplica backend/schema/auth_attempts.sql');
+  return [];
+};
+
+// Suma un intento y devuelve cuántos van en la ventana actual.
+async function hitRateLimit(key) {
+  const rows = await sql`
+    INSERT INTO auth_attempts AS a (key, count, reset_at) VALUES (${key}, 1, now() + interval '15 minutes')
+    ON CONFLICT (key) DO UPDATE SET
+      count = CASE WHEN a.reset_at < now() THEN 1 ELSE a.count + 1 END,
+      reset_at = CASE WHEN a.reset_at < now() THEN excluded.reset_at ELSE a.reset_at END
+    RETURNING count
+  `.catch(ignoreMissingTable);
+  return rows[0]?.count ?? 0;
+}
+
+async function clearRateLimit(key) {
+  await sql`DELETE FROM auth_attempts WHERE key = ${key}`.catch(ignoreMissingTable);
+}
+
 async function createUser(email, passwordHash) {
   const rows = await sql`
     INSERT INTO users (email, password_hash) VALUES (${email}, ${passwordHash})
@@ -135,6 +158,8 @@ async function removeSeriesFromTag(userId, tagId, seriesSlug) {
 }
 
 module.exports = {
+  hitRateLimit,
+  clearRateLimit,
   createUser,
   findUserByEmail,
   findUserById,

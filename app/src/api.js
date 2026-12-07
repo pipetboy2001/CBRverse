@@ -20,6 +20,7 @@ async function postAuth(path, email, password) {
     body: JSON.stringify({ email, password }),
   });
   const data = await res.json();
+  if (res.status === 429) throw new Error('Demasiados intentos. Espera 15 minutos.');
   if (!res.ok) throw new Error(data.error || 'auth failed');
   return data;
 }

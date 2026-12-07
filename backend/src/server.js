@@ -2,6 +2,8 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const {
+  hitRateLimit,
+  clearRateLimit,
   createUser,
   findUserByEmail,
   findUserById,
@@ -22,22 +24,44 @@ const {
 const { hashPassword, comparePassword, signToken, requireAuth, optionalAuth } = require('./auth');
 
 const app = express();
+// Vercel pone la IP real del cliente en X-Forwarded-For.
+app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json());
 
+const MIN_PASSWORD = 8;
+const validPassword = (p) => typeof p === 'string' && p.length >= MIN_PASSWORD;
+
+// El detalle queda en el log; al cliente no se le cuenta nada interno.
+function fail(res, status, err) {
+  console.error(err);
+  res.status(status).json({ error: 'internal error' });
+}
+
+// Cuenta el intento en cada clave y responde 429 si alguna se pasa en la ventana de 15 minutos.
+// shortcut: el límite por correo permite bloquear 15 min a otra persona; sumar captcha si ocurre.
+async function limited(res, limits) {
+  const counts = await Promise.all(limits.map(([key]) => hitRateLimit(key)));
+  if (!limits.some(([, max], i) => counts[i] > max)) return false;
+  res.status(429).set('Retry-After', '900').json({ error: 'too many attempts' });
+  return true;
+}
+const emailKey = (email) => `email:${String(email).trim().toLowerCase()}`;
+
 app.post('/api/auth/register', async (req, res) => {
   const { email, password } = req.body || {};
-  if (!email || !password || password.length < 6) {
-    return res.status(400).json({ error: 'email and password (min 6 chars) required' });
+  if (!email || !validPassword(password)) {
+    return res.status(400).json({ error: 'email and password (min 8 chars) required' });
   }
   try {
+    if (await limited(res, [[`register:${req.ip}`, 10]])) return;
     const existing = await findUserByEmail(email);
     if (existing) return res.status(409).json({ error: 'email already registered' });
     const passwordHash = await hashPassword(password);
     const user = await createUser(email, passwordHash);
     res.json({ token: signToken(user.id), email: user.email });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    fail(res, 500, err);
   }
 });
 
@@ -45,13 +69,15 @@ app.post('/api/auth/login', async (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'email and password required' });
   try {
+    if (await limited(res, [[`login:${req.ip}`, 30], [emailKey(email), 10]])) return;
     const user = await findUserByEmail(email);
     if (!user || !(await comparePassword(password, user.password_hash))) {
       return res.status(401).json({ error: 'invalid email or password' });
     }
+    await clearRateLimit(emailKey(email));
     res.json({ token: signToken(user.id), email: user.email });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    fail(res, 500, err);
   }
 });
 
@@ -61,7 +87,7 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
     if (!user) return res.status(404).json({ error: 'not found' });
     res.json({ email: user.email });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    fail(res, 500, err);
   }
 });
 
@@ -70,27 +96,29 @@ async function requirePassword(req, res, next) {
   const { password } = req.body || {};
   if (typeof password !== 'string' || !password) return res.status(400).json({ error: 'password required' });
   try {
+    if (await limited(res, [[`user:${req.userId}`, 10]])) return;
     const user = await findUserById(req.userId);
     if (!user) return res.status(404).json({ error: 'not found' });
     if (!(await comparePassword(password, user.password_hash))) {
       return res.status(403).json({ error: 'wrong password' });
     }
+    await clearRateLimit(`user:${req.userId}`);
     next();
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    fail(res, 500, err);
   }
 }
 
 app.post('/api/auth/password', requireAuth, requirePassword, async (req, res) => {
   const { newPassword } = req.body;
-  if (typeof newPassword !== 'string' || newPassword.length < 6) {
-    return res.status(400).json({ error: 'new password (min 6 chars) required' });
+  if (!validPassword(newPassword)) {
+    return res.status(400).json({ error: 'new password (min 8 chars) required' });
   }
   try {
     await updatePassword(req.userId, await hashPassword(newPassword));
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    fail(res, 500, err);
   }
 });
 
@@ -99,7 +127,7 @@ app.delete('/api/auth/me', requireAuth, requirePassword, async (req, res) => {
     await deleteUser(req.userId);
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    fail(res, 500, err);
   }
 });
 
@@ -108,7 +136,7 @@ app.get('/api/read-status/:seriesSlug', optionalAuth, async (req, res) => {
     const readSlugs = await getReadChapterSlugs(req.userId, req.params.seriesSlug);
     res.json({ readSlugs });
   } catch (err) {
-    res.status(502).json({ error: err.message });
+    fail(res, 502, err);
   }
 });
 
@@ -121,7 +149,7 @@ app.post('/api/read', requireAuth, async (req, res) => {
     await markRead({ userId: req.userId, seriesSlug, seriesTitle, cover, chapterSlug, chapterTitle });
     res.json({ ok: true });
   } catch (err) {
-    res.status(502).json({ error: err.message });
+    fail(res, 502, err);
   }
 });
 
@@ -130,7 +158,7 @@ app.delete('/api/read/:seriesSlug/:chapterSlug', requireAuth, async (req, res) =
     await markUnread({ userId: req.userId, seriesSlug: req.params.seriesSlug, chapterSlug: req.params.chapterSlug });
     res.json({ ok: true });
   } catch (err) {
-    res.status(502).json({ error: err.message });
+    fail(res, 502, err);
   }
 });
 
@@ -138,7 +166,7 @@ app.get('/api/library', requireAuth, async (req, res) => {
   try {
     res.json(await getLibrary(req.userId));
   } catch (err) {
-    res.status(502).json({ error: err.message });
+    fail(res, 502, err);
   }
 });
 
@@ -146,7 +174,7 @@ app.get('/api/tags', requireAuth, async (req, res) => {
   try {
     res.json(await getTags(req.userId, req.query.seriesSlug));
   } catch (err) {
-    res.status(502).json({ error: err.message });
+    fail(res, 502, err);
   }
 });
 
@@ -156,7 +184,7 @@ app.post('/api/tags', requireAuth, async (req, res) => {
   try {
     res.json(await createTag(req.userId, name));
   } catch (err) {
-    res.status(502).json({ error: err.message });
+    fail(res, 502, err);
   }
 });
 
@@ -169,7 +197,7 @@ app.patch('/api/tags/:id', requireAuth, async (req, res) => {
     res.json(tag);
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'name taken' }); // unique (user_id, name)
-    res.status(502).json({ error: err.message });
+    fail(res, 502, err);
   }
 });
 
@@ -178,7 +206,7 @@ app.delete('/api/tags/:id', requireAuth, async (req, res) => {
     await deleteTag(req.userId, req.params.id);
     res.json({ ok: true });
   } catch (err) {
-    res.status(502).json({ error: err.message });
+    fail(res, 502, err);
   }
 });
 
@@ -188,7 +216,7 @@ app.get('/api/tags/:id', requireAuth, async (req, res) => {
     if (!tag) return res.status(404).json({ error: 'not found' });
     res.json(tag);
   } catch (err) {
-    res.status(502).json({ error: err.message });
+    fail(res, 502, err);
   }
 });
 
@@ -200,7 +228,7 @@ app.post('/api/tags/:id/series', requireAuth, async (req, res) => {
     if (!ok) return res.status(404).json({ error: 'not found' });
     res.json({ ok: true });
   } catch (err) {
-    res.status(502).json({ error: err.message });
+    fail(res, 502, err);
   }
 });
 
@@ -210,8 +238,14 @@ app.delete('/api/tags/:id/series/:seriesSlug', requireAuth, async (req, res) => 
     if (!ok) return res.status(404).json({ error: 'not found' });
     res.json({ ok: true });
   } catch (err) {
-    res.status(502).json({ error: err.message });
+    fail(res, 502, err);
   }
+});
+
+// Errores fuera de las rutas (p. ej. JSON mal formado): sin trazas en la respuesta.
+app.use((err, _req, res, _next) => {
+  if (err.status && err.status < 500) return res.status(err.status).json({ error: 'bad request' });
+  fail(res, 500, err);
 });
 
 if (require.main === module) {
