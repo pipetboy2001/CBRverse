@@ -15,6 +15,25 @@ async function findUserByEmail(email) {
   return rows[0] || null;
 }
 
+async function findUserById(userId) {
+  const rows = await sql`SELECT id, email, password_hash FROM users WHERE id = ${userId}`;
+  return rows[0] || null;
+}
+
+async function updatePassword(userId, passwordHash) {
+  await sql`UPDATE users SET password_hash = ${passwordHash} WHERE id = ${userId}`;
+}
+
+// All or nothing, children first, so it doesn't depend on ON DELETE CASCADE.
+async function deleteUser(userId) {
+  await sql.transaction([
+    sql`DELETE FROM tag_series WHERE tag_id IN (SELECT id FROM tags WHERE user_id = ${userId})`,
+    sql`DELETE FROM tags WHERE user_id = ${userId}`,
+    sql`DELETE FROM read_chapters WHERE user_id = ${userId}`,
+    sql`DELETE FROM users WHERE id = ${userId}`,
+  ]);
+}
+
 async function markRead({ userId, seriesSlug, seriesTitle, cover, chapterSlug, chapterTitle }) {
   await sql`
     INSERT INTO read_chapters (user_id, series_slug, series_title, cover, chapter_slug, chapter_title, read_at)
@@ -75,6 +94,13 @@ async function createTag(userId, name) {
   return rows[0];
 }
 
+async function renameTag(userId, tagId, name) {
+  const rows = await sql`
+    UPDATE tags SET name = ${name} WHERE id = ${tagId} AND user_id = ${userId} RETURNING id, name
+  `;
+  return rows[0] || null;
+}
+
 async function deleteTag(userId, tagId) {
   await sql`DELETE FROM tags WHERE id = ${tagId} AND user_id = ${userId}`;
 }
@@ -111,12 +137,16 @@ async function removeSeriesFromTag(userId, tagId, seriesSlug) {
 module.exports = {
   createUser,
   findUserByEmail,
+  findUserById,
+  updatePassword,
+  deleteUser,
   markRead,
   markUnread,
   getReadChapterSlugs,
   getLibrary,
   getTags,
   createTag,
+  renameTag,
   deleteTag,
   getTagWithSeries,
   addSeriesToTag,
