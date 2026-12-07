@@ -6,7 +6,8 @@ import jsxA11y from 'eslint-plugin-jsx-a11y'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['dist', 'public'] },
+  // app/ and backend/ are separate sub-projects (Expo RN, Node API) with their own tooling
+  { ignores: ['dist', 'public', 'app', 'backend'] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended, jsxA11y.flatConfigs.recommended],
     files: ['**/*.{ts,tsx}'],
