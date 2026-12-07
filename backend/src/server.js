@@ -1,7 +1,6 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-const { searchCatalog, getSeries, getChapterImages } = require('./scraper');
 const {
   createUser,
   findUserByEmail,
@@ -51,31 +50,10 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-app.get('/api/catalog', async (req, res) => {
+app.get('/api/read-status/:seriesSlug', optionalAuth, async (req, res) => {
   try {
-    const q = req.query.q || '';
-    const page = parseInt(req.query.page, 10) || 1;
-    const data = await searchCatalog({ q, page });
-    res.json(data);
-  } catch (err) {
-    res.status(502).json({ error: err.message });
-  }
-});
-
-app.get('/api/series/:slug', optionalAuth, async (req, res) => {
-  try {
-    const series = await getSeries(req.params.slug);
-    const readSlugs = await getReadChapterSlugs(req.userId, req.params.slug);
-    res.json({ ...series, readSlugs });
-  } catch (err) {
-    res.status(502).json({ error: err.message });
-  }
-});
-
-app.get('/api/chapter/:seriesSlug/:chapterSlug', async (req, res) => {
-  try {
-    const data = await getChapterImages(req.params.seriesSlug, req.params.chapterSlug);
-    res.json(data);
+    const readSlugs = await getReadChapterSlugs(req.userId, req.params.seriesSlug);
+    res.json({ readSlugs });
   } catch (err) {
     res.status(502).json({ error: err.message });
   }

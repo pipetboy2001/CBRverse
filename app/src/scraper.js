@@ -1,4 +1,6 @@
-const cheerio = require('cheerio');
+// Scraping del lado del cliente: marmota.me bloquea las IPs de datacenter
+// (Vercel incluido), pero no las IPs residenciales/moviles de los usuarios.
+import * as cheerio from 'cheerio';
 
 const BASE = 'https://marmota.me';
 const UA =
@@ -20,7 +22,6 @@ function slugFromUrl(url) {
 function parseCatalogPage(html) {
   const $ = cheerio.load(html);
   const items = [];
-  // browse grid (/comic/) uses .page-item-detail; search results use .row.c-tabs-item__content
   const containers = $('.page-item-detail').length ? $('.page-item-detail') : $('.row.c-tabs-item__content');
   containers.each((_, el) => {
     const link = $(el).find('.post-title a').first();
@@ -36,7 +37,7 @@ function parseCatalogPage(html) {
 }
 
 // q empty -> browse full catalog; q set -> search
-async function searchCatalog({ q = '', page = 1 }) {
+export async function searchCatalog({ q = '', page = 1 }) {
   const url = q
     ? `${BASE}/page/${page}/?s=${encodeURIComponent(q)}&post_type=wp-manga`
     : page <= 1
@@ -46,7 +47,7 @@ async function searchCatalog({ q = '', page = 1 }) {
   return parseCatalogPage(html);
 }
 
-async function getSeries(slug) {
+export async function getSeries(slug) {
   const seriesUrl = `${BASE}/comic/${slug}/`;
   const html = await fetchHtml(seriesUrl);
   const $ = cheerio.load(html);
@@ -65,13 +66,12 @@ async function getSeries(slug) {
     if (!chapterTitle || !chapterUrl) return;
     chapters.push({ slug: slugFromUrl(chapterUrl), title: chapterTitle, date });
   });
-  // site lists newest first; reverse so index 0 = chapter 1
   chapters.reverse();
 
   return { slug, title, cover, description, chapters };
 }
 
-async function getChapterImages(seriesSlug, chapterSlug) {
+export async function getChapterImages(seriesSlug, chapterSlug) {
   const url = `${BASE}/comic/${seriesSlug}/${chapterSlug}/`;
   const html = await fetchHtml(url);
   const $ = cheerio.load(html);
@@ -83,5 +83,3 @@ async function getChapterImages(seriesSlug, chapterSlug) {
   const title = $('.c-breadcrumb .breadcrumb li').last().text().trim() || chapterSlug;
   return { title, images };
 }
-
-module.exports = { searchCatalog, getSeries, getChapterImages, slugFromUrl };

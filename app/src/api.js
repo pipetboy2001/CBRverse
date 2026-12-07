@@ -1,5 +1,7 @@
-// Cambia esto a la IP de tu PC en la red local (ej. "http://192.168.1.50:3001")
-// cuando pruebes desde un celular o emulador. "localhost" solo funciona en web.
+import { searchCatalog, getSeries as scrapeSeries, getChapterImages } from './scraper';
+
+// Cambia esto a la IP de tu PC en la red local, o a tu URL de Vercel
+// (ej. "https://vigneta.vercel.app"), cuando pruebes desde un celular.
 export const BASE_URL = 'http://localhost:3001';
 
 function authHeaders(token) {
@@ -31,17 +33,22 @@ export function register(email, password) {
   return postAuth('/api/auth/register', email, password);
 }
 
+// Estas tres llaman directo a marmota.me desde el dispositivo: ese sitio
+// bloquea las IPs de datacenter (Vercel incluido) pero no las de usuarios.
 export function getCatalog(q, page) {
-  const params = new URLSearchParams({ q: q || '', page: String(page || 1) });
-  return get(`/api/catalog?${params}`);
+  return searchCatalog({ q, page });
 }
 
-export function getSeries(slug, token) {
-  return get(`/api/series/${slug}`, token);
+export async function getSeries(slug, token) {
+  const [series, status] = await Promise.all([
+    scrapeSeries(slug),
+    get(`/api/read-status/${slug}`, token),
+  ]);
+  return { ...series, readSlugs: status.readSlugs };
 }
 
 export function getChapter(seriesSlug, chapterSlug) {
-  return get(`/api/chapter/${seriesSlug}/${chapterSlug}`);
+  return getChapterImages(seriesSlug, chapterSlug);
 }
 
 export function getLibrary(token) {
