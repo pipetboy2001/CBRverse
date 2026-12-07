@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { LogoMark } from '../Logo';
 import { useAuth } from '../AuthContext';
 import { loginSchema, registerSchema } from '../schemas';
 import { useThemedStyles, useTheme } from '../theme';
@@ -26,7 +27,7 @@ function IllustrationPanel() {
         <View style={styles.bubbleTail} />
       </View>
       <Text style={styles.illustrationTitle}>Viñeta</Text>
-      <Text style={styles.illustrationTagline}>Tu lector personal de comics</Text>
+      <Text style={styles.illustrationTagline}>Tu lector personal de cómics</Text>
     </LinearGradient>
   );
 }
@@ -79,8 +80,11 @@ export default function LoginScreen() {
         <ScrollView contentContainerStyle={styles.formScroll} keyboardShouldPersistTaps="handled">
           {!isWide && (
             <>
+              <View style={styles.mobileLogo}>
+                <LogoMark size={64} />
+              </View>
               <Text style={styles.mobileTitle}>Viñeta</Text>
-              <Text style={styles.mobileTagline}>Tu lector personal de comics</Text>
+              <Text style={styles.mobileTagline}>Tu lector personal de cómics</Text>
             </>
           )}
 
@@ -105,7 +109,7 @@ export default function LoginScreen() {
             <View style={styles.field}>
               <TextInput
                 style={styles.input}
-                placeholder="Contrasena"
+                placeholder="Contraseña"
                 placeholderTextColor={c.textMuted}
                 secureTextEntry
                 returnKeyType={isRegister ? 'next' : 'done'}
@@ -120,7 +124,7 @@ export default function LoginScreen() {
               <View style={styles.field}>
                 <TextInput
                   style={styles.input}
-                  placeholder="Confirmar contrasena"
+                  placeholder="Confirmar contraseña"
                   placeholderTextColor={c.textMuted}
                   secureTextEntry
                   returnKeyType="done"
@@ -199,6 +203,7 @@ const makeStyles = (c) =>
   illustrationTagline: { color: '#cfd8ff', fontSize: 16, marginTop: 8 },
   formSide: { flex: 1 },
   formScroll: { flexGrow: 1, justifyContent: 'center', padding: 24 },
+  mobileLogo: { alignItems: 'center', marginBottom: 16 },
   mobileTitle: { color: c.text, fontSize: 32, fontWeight: '800', textAlign: 'center' },
   mobileTagline: { color: c.textSecondary, fontSize: 14, textAlign: 'center', marginBottom: 24 },
   card: {

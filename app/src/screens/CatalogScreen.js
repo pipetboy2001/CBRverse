@@ -13,8 +13,19 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useCatalogQuery } from '../queries';
-import Logo from '../Logo';
+import Chips from '../Chips';
 import { useThemedStyles, useTheme } from '../theme';
+
+// Keys are the site's own search parameters.
+const FILTERS = [
+  { key: '', label: 'Todos' },
+  { key: 'genre[]=marvel-comics', label: 'Marvel' },
+  { key: 'genre[]=dc-comics', label: 'DC' },
+  { key: 'genre[]=image-comics', label: 'Image' },
+  { key: 'genre[]=dark-horse', label: 'Dark Horse' },
+  { key: 'genre[]=indies', label: 'Indies' },
+  { key: 'status[]=on-going', label: 'En emisión' },
+];
 
 const TILE_TARGET_WIDTH = 150;
 const TILE_MAX_WIDTH = 200;
@@ -22,8 +33,9 @@ const TILE_MAX_WIDTH = 200;
 export default function CatalogScreen({ navigation }) {
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
+  const [filter, setFilter] = useState('');
   const [page, setPage] = useState(1);
-  const { data, isLoading, isFetching } = useCatalogQuery(submittedQuery, page);
+  const { data, isLoading, isFetching } = useCatalogQuery(submittedQuery, page, filter);
   const items = data?.items ?? [];
   const hasNext = data?.hasNext ?? false;
   const { width } = useWindowDimensions();
@@ -38,23 +50,39 @@ export default function CatalogScreen({ navigation }) {
     setPage(1);
   };
 
+  const clear = () => {
+    setQuery('');
+    setSubmittedQuery('');
+    setPage(1);
+  };
+
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.headerRow}>
-        <Logo size={26} />
-      </View>
+    <View style={styles.container}>
       <View style={styles.searchRow}>
         <Ionicons name="search" size={18} color={c.textMuted} style={styles.searchIcon} />
         <TextInput
           style={styles.input}
-          placeholder="Buscar comics..."
+          placeholder="Buscar cómics..."
           placeholderTextColor={c.textMuted}
           value={query}
           onChangeText={setQuery}
           onSubmitEditing={search}
           returnKeyType="search"
         />
+        {query.length > 0 && (
+          <Pressable style={styles.clearBtn} onPress={clear} accessibilityRole="button" accessibilityLabel="Limpiar búsqueda">
+            <Ionicons name="close-circle" size={20} color={c.textMuted} />
+          </Pressable>
+        )}
       </View>
+      <Chips
+        items={FILTERS}
+        value={filter}
+        onChange={(f) => {
+          setFilter(f);
+          setPage(1);
+        }}
+      />
 
       {isLoading ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={c.text} />
@@ -62,10 +90,11 @@ export default function CatalogScreen({ navigation }) {
         <FlatList
           data={items}
           keyExtractor={(item) => item.slug}
-          key={numColumns}
+          key={`${numColumns}-${filter}`} // back to the top when the filter changes
           numColumns={numColumns}
           contentContainerStyle={{ padding: 8, paddingBottom: insets.bottom + 16, alignItems: 'center' }}
           columnWrapperStyle={{ justifyContent: 'flex-start' }}
+          ListEmptyComponent={<Text style={styles.empty}>No encontramos cómics con esa búsqueda.</Text>}
           renderItem={({ item }) => (
             <Pressable
               style={[styles.card, { width: tileWidth }]}
@@ -87,7 +116,7 @@ export default function CatalogScreen({ navigation }) {
                 <Text style={styles.pagerText}>Anterior</Text>
               </Pressable>
               <Text style={styles.pagerLabel}>
-                {isFetching ? <ActivityIndicator size="small" color={c.textMuted} /> : `Pagina ${page}`}
+                {isFetching ? <ActivityIndicator size="small" color={c.textMuted} /> : `Página ${page}`}
               </Text>
               <Pressable
                 disabled={!hasNext}
@@ -107,9 +136,9 @@ export default function CatalogScreen({ navigation }) {
 const makeStyles = (c) =>
   StyleSheet.create({
   container: { flex: 1, backgroundColor: c.background },
-  headerRow: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 },
-  searchRow: { flexDirection: 'row', alignItems: 'center', padding: 8 },
-  searchIcon: { position: 'absolute', left: 20, zIndex: 1 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 8, marginTop: 8 },
+  empty: { color: c.textMuted, textAlign: 'center', marginTop: 40 },
+  searchIcon: { position: 'absolute', left: 12, zIndex: 1 },
   input: {
     flex: 1,
     backgroundColor: c.surface,
@@ -117,8 +146,10 @@ const makeStyles = (c) =>
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingLeft: 36,
+    paddingRight: 44,
     paddingVertical: 10,
   },
+  clearBtn: { position: 'absolute', right: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   card: { padding: 6 },
   cover: { width: '100%', aspectRatio: 2 / 3, borderRadius: 6, backgroundColor: c.surfaceHigh },
   title: { color: c.text, fontSize: 11, marginTop: 4 },

@@ -131,6 +131,11 @@ export default function ReaderScreen({ route, navigation }) {
   const pageW = size?.width;
   const pageH = paged ? size?.height : pageW * 1.5;
   const total = pageCount(current.ci);
+  // Book mode keeps pages clear of the camera cutout: on top in portrait, on a side in landscape.
+  const wide = pageW > size?.height;
+  const insetX = paged && wide ? Math.max(insets.left, insets.right) : 0;
+  const insetY = paged && !wide ? insets.top : 0;
+  const barInsets = { paddingLeft: insets.left + 12, paddingRight: insets.right + 12 };
 
   const renderEndCard = (ci) => {
     const next = chapters[ci + 1];
@@ -154,7 +159,7 @@ export default function ReaderScreen({ route, navigation }) {
             )}
           </>
         ) : (
-          <Text style={styles.endHint}>No hay mas capitulos por ahora</Text>
+          <Text style={styles.endHint}>No hay más números por ahora</Text>
         )}
       </View>
     );
@@ -164,7 +169,7 @@ export default function ReaderScreen({ route, navigation }) {
     <View style={styles.container} onLayout={(e) => setSize(e.nativeEvent.layout)}>
       <StatusBar style="light" hidden={!controlsVisible} />
       {failed ? (
-        <Text style={styles.error}>No se pudo cargar el capitulo.</Text>
+        <Text style={styles.error}>No se pudo cargar el número.</Text>
       ) : !ready ? (
         <ActivityIndicator style={{ flex: 1 }} color="#fff" />
       ) : (
@@ -195,6 +200,8 @@ export default function ReaderScreen({ route, navigation }) {
                 uri={item.uri}
                 width={pageW}
                 height={pageH}
+                insetX={insetX}
+                insetY={insetY}
                 onTap={() => setControlsVisible((v) => !v)}
                 onZoomChange={setZoomed}
               />
@@ -205,7 +212,7 @@ export default function ReaderScreen({ route, navigation }) {
 
       {controlsVisible && (
         <>
-          <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+          <View style={[styles.topBar, barInsets, { paddingTop: insets.top + 8 }]}>
             <Pressable
               onPress={() => navigation.goBack()}
               style={styles.iconBtn}
@@ -220,13 +227,13 @@ export default function ReaderScreen({ route, navigation }) {
               </Text>
               {total > 0 && (
                 <Text style={styles.topSubtitle}>
-                  Pagina {current.page + 1} de {total}
+                  Página {current.page + 1} de {total}
                 </Text>
               )}
             </View>
           </View>
 
-          <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 8 }]}>
+          <View style={[styles.bottomBar, barInsets, { paddingBottom: insets.bottom + 8 }]}>
             {settingsOpen && (
               <View style={styles.settings}>
                 <Text style={styles.settingsLabel}>Modo de lectura</Text>
@@ -247,7 +254,7 @@ export default function ReaderScreen({ route, navigation }) {
                 <Text style={styles.settingsHint}>{MODES[mode].hint}</Text>
                 <Text style={styles.settingsLabel}>Zoom</Text>
                 <Text style={styles.settingsHint}>
-                  Pellizca o toca dos veces una pagina para acercar. Arrastra para moverte y toca dos veces para volver.
+                  Pellizca o toca dos veces una página para acercar. Arrastra para moverte y toca dos veces para volver.
                 </Text>
               </View>
             )}
@@ -258,7 +265,7 @@ export default function ReaderScreen({ route, navigation }) {
                   disabled={current.ci <= 0}
                   onPress={() => goTo(current.ci - 1)}
                   style={[styles.roundBtn, current.ci <= 0 && styles.disabled]}
-                  accessibilityLabel="Capitulo anterior"
+                  accessibilityLabel="Número anterior"
                 >
                   <Ionicons name="chevron-back" size={22} color="#fff" />
                 </Pressable>
@@ -267,7 +274,7 @@ export default function ReaderScreen({ route, navigation }) {
                   disabled={current.ci >= chapters.length - 1}
                   onPress={() => goTo(current.ci + 1)}
                   style={[styles.roundBtn, current.ci >= chapters.length - 1 && styles.disabled]}
-                  accessibilityLabel="Capitulo siguiente"
+                  accessibilityLabel="Número siguiente"
                 >
                   <Ionicons name="chevron-forward" size={22} color="#fff" />
                 </Pressable>
@@ -324,20 +331,18 @@ const styles = StyleSheet.create({
     right: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
     paddingBottom: 10,
-    backgroundColor: 'rgba(0,0,0,0.8)',
+    backgroundColor: 'rgba(0,0,0,0.85)',
   },
   iconBtn: { padding: 6 },
   topTitle: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  topSubtitle: { color: '#999', fontSize: 12, marginTop: 2 },
+  topSubtitle: { color: 'rgba(255,255,255,0.85)', fontSize: 12, marginTop: 2 },
   bottomBar: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
     paddingTop: 10,
-    paddingHorizontal: 12,
     gap: 10,
     backgroundColor: 'rgba(0,0,0,0.85)',
   },

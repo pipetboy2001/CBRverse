@@ -48,10 +48,11 @@ function parseCatalogPage(html) {
   return { items, hasNext };
 }
 
-// q empty -> browse full catalog; q set -> search
-export async function searchCatalog({ q = '', page = 1 }) {
-  const url = q
-    ? `${BASE}/page/${page}/?s=${encodeURIComponent(q)}&post_type=wp-manga`
+// No q or filter -> browse full catalog; otherwise the site's search.
+// filter: extra query string for that search, e.g. 'genre[]=marvel-comics'
+export async function searchCatalog({ q = '', page = 1, filter = '' }) {
+  const url = q || filter
+    ? `${BASE}/page/${page}/?s=${encodeURIComponent(q)}&post_type=wp-manga${filter && `&${filter}`}`
     : page <= 1
       ? `${BASE}/comic/`
       : `${BASE}/comic/page/${page}/`;

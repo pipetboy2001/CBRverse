@@ -9,11 +9,11 @@ const SCHEME_KEY = 'theme_scheme';
 // Each scheme only picks an accent and a background per mode; every other token is derived in buildPalette.
 export const SCHEMES = [
   { key: 'default', name: 'Viñeta', dark: ['#2f6ae8', '#111111'], light: ['#2f63d8', '#f7f8fc'] },
-  { key: 'dynamic', name: 'Dinamico', dark: ['#2f6ae8', '#111111'], light: ['#2f63d8', '#f7f8fc'] },
+  { key: 'dynamic', name: 'Dinámico', dark: ['#2f6ae8', '#111111'], light: ['#2f63d8', '#f7f8fc'] },
   { key: 'cappuccino', name: 'Capuchino', dark: ['#d4a373', '#1c1713'], light: ['#8b5e34', '#faf6f1'] },
   { key: 'greenApple', name: 'Manzana verde', dark: ['#7bd389', '#101612'], light: ['#2e7d32', '#f4faf4'] },
   { key: 'lavender', name: 'Lavanda', dark: ['#b39ddb', '#15121c'], light: ['#6a4fb3', '#f8f5fd'] },
-  { key: 'midnightDusk', name: 'Crepusculo de medianoche', dark: ['#f06292', '#16151d'], light: ['#bb2c64', '#fbf6f8'] },
+  { key: 'midnightDusk', name: 'Crepúsculo de medianoche', dark: ['#f06292', '#16151d'], light: ['#bb2c64', '#fbf6f8'] },
   { key: 'nord', name: 'Norteño', dark: ['#88c0d0', '#2e3440'], light: ['#4f74a0', '#eceff4'] },
   { key: 'strawberry', name: 'Daiquiri de fresa', dark: ['#ff6b8b', '#1a1013'], light: ['#d6336c', '#fff5f7'] },
   { key: 'tako', name: 'Tako', dark: ['#f3b375', '#26213a'], light: ['#66577e', '#f6f3fa'] },
@@ -24,6 +24,12 @@ export const SCHEMES = [
   { key: 'tokyoNight', name: 'Tokyo Night', dark: ['#7aa2f7', '#1a1b26'], light: ['#34548a', '#e1e2e7'] },
   { key: 'monochrome', name: 'Monocromo', dark: ['#cfcfcf', '#141414'], light: ['#3a3a3a', '#f5f5f5'] },
 ];
+
+export const THEME_MODES = {
+  system: { label: 'Sistema', icon: 'phone-portrait-outline' },
+  light: { label: 'Claro', icon: 'sunny-outline' },
+  dark: { label: 'Oscuro', icon: 'moon-outline' },
+};
 
 // Material You colors come from the wallpaper; Android exposes them from 12 (API 31).
 export const DYNAMIC_SUPPORTED = Platform.OS === 'android' && Platform.Version >= 31;

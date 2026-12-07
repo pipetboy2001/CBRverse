@@ -41,7 +41,7 @@ export default function PageTimeline({ page, total, onChange }) {
       style={styles.box}
       accessible
       accessibilityRole="adjustable"
-      accessibilityLabel="Pagina"
+      accessibilityLabel="Página"
       accessibilityValue={{ min: 1, max: total, now: page + 1 }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}

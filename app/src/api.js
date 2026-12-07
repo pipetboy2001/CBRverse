@@ -33,8 +33,8 @@ export function register(email, password) {
 
 // Estas tres llaman directo a marmota.me desde el dispositivo: ese sitio
 // bloquea las IPs de datacenter (Vercel incluido) pero no las de usuarios.
-export function getCatalog(q, page) {
-  return searchCatalog({ q, page });
+export function getCatalog(q, page, filter) {
+  return searchCatalog({ q, page, filter });
 }
 
 export async function getSeries(slug, token) {
@@ -78,6 +78,18 @@ async function send(method, path, token, body) {
   return data;
 }
 
+export function getAccount(token) {
+  return get('/api/auth/me', token);
+}
+
+export function changePassword(token, { password, newPassword }) {
+  return send('POST', '/api/auth/password', token, { password, newPassword });
+}
+
+export function deleteAccount(token, password) {
+  return send('DELETE', '/api/auth/me', token, { password });
+}
+
 export function getTags(token, seriesSlug) {
   const qs = seriesSlug ? `?seriesSlug=${encodeURIComponent(seriesSlug)}` : '';
   return get(`/api/tags${qs}`, token);
@@ -89,6 +101,10 @@ export function getTagDetail(token, tagId) {
 
 export function createTag(token, name) {
   return send('POST', '/api/tags', token, { name });
+}
+
+export function renameTag(token, tagId, name) {
+  return send('PATCH', `/api/tags/${tagId}`, token, { name });
 }
 
 export function deleteTag(token, tagId) {

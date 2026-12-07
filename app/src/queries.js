@@ -1,20 +1,29 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from './api';
 
-export function useCatalogQuery(q, page) {
+export function useCatalogQuery(q, page, filter) {
   return useQuery({
-    queryKey: ['catalog', q, page],
-    queryFn: () => api.getCatalog(q, page),
+    queryKey: ['catalog', q, page, filter],
+    queryFn: () => api.getCatalog(q, page, filter),
     placeholderData: (previousData) => previousData,
   });
 }
 
+export const seriesQuery = (slug, token) => ({
+  queryKey: ['series', slug, token || null],
+  queryFn: () => api.getSeries(slug, token),
+  enabled: !!slug,
+});
+
+// Where to resume: the first unread issue after the furthest one read, else any skipped one; -1 when all are read.
+export const nextUnread = ({ chapters, readSlugs }) => {
+  const read = chapters.map((ch) => readSlugs.includes(ch.slug));
+  const after = read.indexOf(false, read.lastIndexOf(true) + 1);
+  return after !== -1 ? after : read.indexOf(false);
+};
+
 export function useSeriesQuery(slug, token) {
-  return useQuery({
-    queryKey: ['series', slug, token || null],
-    queryFn: () => api.getSeries(slug, token),
-    enabled: !!slug,
-  });
+  return useQuery(seriesQuery(slug, token));
 }
 
 export const chapterQuery = (seriesSlug, chapterSlug) => ({
@@ -35,9 +44,9 @@ export function useMarkReadMutation(token) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload) => api.markRead(token, payload),
-    onSuccess: () => {
+    onSuccess: (_, { seriesSlug }) => {
       queryClient.invalidateQueries({ queryKey: ['library'] });
-      queryClient.invalidateQueries({ queryKey: ['series'] });
+      queryClient.invalidateQueries({ queryKey: ['series', seriesSlug] });
     },
   });
 }
@@ -46,9 +55,9 @@ export function useMarkUnreadMutation(token) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ seriesSlug, chapterSlug }) => api.markUnread(token, seriesSlug, chapterSlug),
-    onSuccess: () => {
+    onSuccess: (_, { seriesSlug }) => {
       queryClient.invalidateQueries({ queryKey: ['library'] });
-      queryClient.invalidateQueries({ queryKey: ['series'] });
+      queryClient.invalidateQueries({ queryKey: ['series', seriesSlug] });
     },
   });
 }
@@ -84,6 +93,14 @@ export function useCreateTagMutation(token) {
   });
 }
 
+export function useRenameTagMutation(token) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ tagId, name }) => api.renameTag(token, tagId, name),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tags'] }),
+  });
+}
+
 export function useDeleteTagMutation(token) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -104,6 +121,22 @@ export function useToggleTagSeriesMutation(token) {
       queryClient.invalidateQueries({ queryKey: ['tag'] });
     },
   });
+}
+
+export function useAccountQuery(token) {
+  return useQuery({
+    queryKey: ['account', token],
+    queryFn: () => api.getAccount(token),
+    enabled: !!token,
+  });
+}
+
+export function useChangePasswordMutation(token) {
+  return useMutation({ mutationFn: (values) => api.changePassword(token, values) });
+}
+
+export function useDeleteAccountMutation(token) {
+  return useMutation({ mutationFn: (password) => api.deleteAccount(token, password) });
 }
 
 export function useLoginMutation() {

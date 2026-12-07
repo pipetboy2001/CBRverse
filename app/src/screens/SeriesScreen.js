@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
   DEFAULT_LIST,
+  nextUnread,
   sortLists,
   useSeriesQuery,
   useTagsQuery,
@@ -66,7 +67,7 @@ function AddToListModal({ visible, onClose, series }) {
               <Text style={styles.tagName}>{item.name}</Text>
             </Pressable>
           )}
-          ListEmptyComponent={<Text style={styles.modalEmpty}>Todavia no tenes listas.</Text>}
+          ListEmptyComponent={<Text style={styles.modalEmpty}>Todavía no tienes listas.</Text>}
         />
         <View style={styles.newTagRow}>
           <TextInput
@@ -90,7 +91,7 @@ function AddToListModal({ visible, onClose, series }) {
   );
 }
 
-// Tap: toggle the default list. Long press: pick lists.
+// Tap: toggle the default list, or pick lists when the series is also in others. Long press: always pick.
 function BookmarkButton({ series, onOpenModal }) {
   const { token } = useAuth();
   const { data: tags, isSuccess } = useTagsQuery(token, series.slug);
@@ -99,26 +100,30 @@ function BookmarkButton({ series, onOpenModal }) {
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const defaultTag = tags?.find((t) => t.name === DEFAULT_LIST);
-  const saved = !!defaultTag?.hasSeries;
+  const inDefault = !!defaultTag?.hasSeries;
+  const inOthers = !!tags?.some((t) => t.hasSeries && t.name !== DEFAULT_LIST);
+  const saved = inDefault || inOthers;
   const busy = createTag.isPending || toggle.isPending;
 
   const toggleIn = (tag) =>
     toggle.mutate({
       tagId: tag.id,
-      add: !saved,
+      add: !inDefault,
       series: { seriesSlug: series.slug, seriesTitle: series.title, cover: series.cover },
     });
-  const onPress = () =>
+  const toggleDefault = () =>
     defaultTag ? toggleIn(defaultTag) : createTag.mutate(DEFAULT_LIST, { onSuccess: toggleIn });
 
   return (
     <Pressable
       style={[styles.addToListBtn, saved && { backgroundColor: c.primary }]}
-      onPress={onPress}
+      onPress={inOthers ? onOpenModal : toggleDefault}
       onLongPress={onOpenModal}
       disabled={!isSuccess || busy}
-      accessibilityLabel={saved ? `Quitar de ${DEFAULT_LIST}` : `Guardar en ${DEFAULT_LIST}`}
-      accessibilityHint="Manten presionado para elegir otras listas"
+      accessibilityLabel={
+        inOthers ? 'Guardado en tus listas, cambiar' : saved ? `Quitar de ${DEFAULT_LIST}` : `Guardar en ${DEFAULT_LIST}`
+      }
+      accessibilityHint="Mantén presionado para elegir otras listas"
     >
       {busy ? (
         <ActivityIndicator size="small" color={saved ? c.onPrimary : c.primary} />
@@ -129,22 +134,31 @@ function BookmarkButton({ series, onOpenModal }) {
   );
 }
 
-function SeriesHeader({ series, readSet, onPressCta, onOpenModal }) {
+// Status values used by the source site.
+const STATUS = {
+  ongoing: 'En emisión',
+  completed: 'Finalizada',
+  canceled: 'Cancelada',
+  'on hold': 'En pausa',
+  upcoming: 'Próximamente',
+};
+const spaced = (names) => names.replace(/\s*,\s*/g, ', ');
+
+function SeriesHeader({ series, onPressCta, onOpenModal }) {
   const [expanded, setExpanded] = useState(false);
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const meta = [
-    series.authors && { label: 'Autor(es)', value: series.authors },
-    series.artists && { label: 'Artista(s)', value: series.artists },
-    series.genres && { label: 'Genero(s)', value: series.genres },
-    series.status && { label: 'Estado', value: series.status },
+    series.authors && { label: 'Guion', value: spaced(series.authors) },
+    series.artists && { label: 'Dibujo', value: spaced(series.artists) },
+    series.genres && { label: 'Editorial', value: spaced(series.genres) }, // the site files publishers under "genre"
   ].filter(Boolean);
 
-  const nextIndex = series.chapters.findIndex((c) => !readSet.has(c.slug));
+  const nextIndex = nextUnread(series);
   const allRead = nextIndex === -1;
   const ctaLabel = allRead
     ? 'Releer desde el inicio'
-    : nextIndex === 0
+    : nextIndex === 0 && !series.readSlugs.length
       ? 'Empezar a leer'
       : `Continuar (#${nextIndex + 1} de ${series.chapters.length})`;
   const ctaIndex = allRead ? 0 : nextIndex;
@@ -161,6 +175,11 @@ function SeriesHeader({ series, readSet, onPressCta, onOpenModal }) {
               {m.value}
             </Text>
           ))}
+          {series.status && (
+            <View style={styles.status}>
+              <Text style={styles.statusText}>{STATUS[series.status.toLowerCase()] ?? series.status}</Text>
+            </View>
+          )}
         </View>
       </View>
 
@@ -169,7 +188,7 @@ function SeriesHeader({ series, readSet, onPressCta, onOpenModal }) {
           <Text style={styles.synopsis} numberOfLines={expanded ? undefined : 3}>
             {series.description}
           </Text>
-          <Text style={styles.synopsisToggle}>{expanded ? 'Ver menos' : 'Ver mas'}</Text>
+          <Text style={styles.synopsisToggle}>{expanded ? 'Ver menos' : 'Ver más'}</Text>
         </Pressable>
       )}
 
@@ -246,7 +265,6 @@ export default function SeriesScreen({ route, navigation }) {
         ListHeaderComponent={
           <SeriesHeader
             series={series}
-            readSet={readSet}
             onPressCta={openChapter}
             onOpenModal={() => setModalVisible(true)}
           />
@@ -284,6 +302,16 @@ const makeStyles = (c) =>
   title: { color: c.text, fontSize: 18, fontWeight: '700', marginBottom: 6 },
   metaLine: { color: c.textSecondary, fontSize: 12, marginTop: 2 },
   metaLabel: { color: c.textMuted },
+  status: {
+    alignSelf: 'flex-start',
+    marginTop: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: c.primary,
+  },
+  statusText: { color: c.primary, fontSize: 12, fontWeight: '700' },
   synopsis: { color: c.textSecondary, fontSize: 13, lineHeight: 18, paddingHorizontal: 16 },
   synopsisToggle: { color: c.primary, fontSize: 12, paddingHorizontal: 16, marginTop: 4, marginBottom: 4 },
   actionsRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },

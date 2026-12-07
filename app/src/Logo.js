@@ -34,17 +34,22 @@ export function LogoMark({ size = 32 }) {
   );
 }
 
-export default function Logo({ size = 32, fontSize }) {
-  const { colors } = useTheme();
+// Header title of every tab: the brand, then the section.
+export default function BrandTitle({ section }) {
+  const { colors: c } = useTheme();
   return (
-    <View style={styles.row}>
-      <LogoMark size={size} />
-      <Text style={[styles.wordmark, { color: colors.text, fontSize: fontSize || size * 0.7 }]}>Viñeta</Text>
+    <View style={styles.row} accessible accessibilityRole="header" accessibilityLabel={`Viñeta, ${section}`}>
+      <LogoMark size={34} />
+      <View>
+        <Text style={[styles.brand, { color: c.textSecondary }]}>Viñeta</Text>
+        <Text style={[styles.section, { color: c.text }]}>{section}</Text>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  wordmark: { fontWeight: '800' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  brand: { fontSize: 12, lineHeight: 15, fontWeight: '800' },
+  section: { fontSize: 20, lineHeight: 25, fontWeight: '700' },
 });
