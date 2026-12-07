@@ -63,6 +63,10 @@ export async function markRead(token, { seriesSlug, seriesTitle, cover, chapterS
   return res.json();
 }
 
+export function markUnread(token, seriesSlug, chapterSlug) {
+  return send('DELETE', `/api/read/${seriesSlug}/${chapterSlug}`, token);
+}
+
 async function send(method, path, token, body) {
   const res = await fetch(`${BASE_URL}${path}`, {
     method,

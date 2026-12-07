@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { View, Text, TextInput, FlatList, Pressable, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../AuthContext';
 import { useTagsQuery, useCreateTagMutation, useDeleteTagMutation } from '../queries';
 
@@ -9,6 +10,7 @@ export default function TagsScreen({ navigation }) {
   const createTag = useCreateTagMutation(token);
   const deleteTag = useDeleteTagMutation(token);
   const [name, setName] = useState('');
+  const insets = useSafeAreaInsets();
 
   const submit = () => {
     const trimmed = name.trim();
@@ -36,7 +38,7 @@ export default function TagsScreen({ navigation }) {
       <FlatList
         data={tags}
         keyExtractor={(t) => String(t.id)}
-        contentContainerStyle={{ padding: 12 }}
+        contentContainerStyle={{ padding: 12, paddingBottom: insets.bottom + 16 }}
         ListEmptyComponent={<Text style={styles.empty}>Crea tu primera lista arriba.</Text>}
         renderItem={({ item }) => (
           <Pressable

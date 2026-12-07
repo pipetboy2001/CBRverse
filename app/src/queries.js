@@ -44,6 +44,17 @@ export function useMarkReadMutation(token) {
   });
 }
 
+export function useMarkUnreadMutation(token) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ seriesSlug, chapterSlug }) => api.markUnread(token, seriesSlug, chapterSlug),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['library'] });
+      queryClient.invalidateQueries({ queryKey: ['series'] });
+    },
+  });
+}
+
 export function useTagsQuery(token, seriesSlug) {
   return useQuery({
     queryKey: ['tags', token, seriesSlug || null],

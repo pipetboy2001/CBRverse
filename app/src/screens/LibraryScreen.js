@@ -1,12 +1,14 @@
 import { useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { View, Text, Image, FlatList, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLibraryQuery } from '../queries';
 import { useAuth } from '../AuthContext';
 
 export default function LibraryScreen({ navigation }) {
   const { token, logout } = useAuth();
   const { data: items = [], isLoading, refetch } = useLibraryQuery(token);
+  const insets = useSafeAreaInsets();
 
   useFocusEffect(
     useCallback(() => {
@@ -19,7 +21,7 @@ export default function LibraryScreen({ navigation }) {
       style={styles.container}
       data={items}
       keyExtractor={(i) => i.slug}
-      contentContainerStyle={{ padding: 12 }}
+      contentContainerStyle={{ padding: 12, paddingBottom: insets.bottom + 16 }}
       ListHeaderComponent={
         <Pressable onPress={logout} style={styles.logout}>
           <Text style={styles.logoutText}>Cerrar sesion</Text>

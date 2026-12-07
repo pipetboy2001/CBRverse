@@ -10,7 +10,10 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useCatalogQuery } from '../queries';
+import Logo from '../Logo';
 
 const TILE_TARGET_WIDTH = 150;
 const TILE_MAX_WIDTH = 200;
@@ -23,6 +26,7 @@ export default function CatalogScreen({ navigation }) {
   const items = data?.items ?? [];
   const hasNext = data?.hasNext ?? false;
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const numColumns = Math.max(2, Math.floor(width / TILE_TARGET_WIDTH));
   const tileWidth = Math.min(TILE_MAX_WIDTH, width / numColumns);
 
@@ -32,22 +36,21 @@ export default function CatalogScreen({ navigation }) {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      <View style={styles.headerRow}>
+        <Logo size={26} />
+      </View>
       <View style={styles.searchRow}>
+        <Ionicons name="search" size={18} color="#9E9E9E" style={styles.searchIcon} />
         <TextInput
           style={styles.input}
           placeholder="Buscar comics..."
+          placeholderTextColor="#9E9E9E"
           value={query}
           onChangeText={setQuery}
           onSubmitEditing={search}
           returnKeyType="search"
         />
-        <Pressable style={styles.libBtn} onPress={() => navigation.navigate('Tags')}>
-          <Text style={styles.libBtnText}>Listas</Text>
-        </Pressable>
-        <Pressable style={styles.libBtn} onPress={() => navigation.navigate('Library')}>
-          <Text style={styles.libBtnText}>Mi biblioteca</Text>
-        </Pressable>
       </View>
 
       {isLoading ? (
@@ -58,7 +61,7 @@ export default function CatalogScreen({ navigation }) {
           keyExtractor={(item) => item.slug}
           key={numColumns}
           numColumns={numColumns}
-          contentContainerStyle={{ padding: 8, alignItems: 'center' }}
+          contentContainerStyle={{ padding: 8, paddingBottom: insets.bottom + 16, alignItems: 'center' }}
           columnWrapperStyle={{ justifyContent: 'flex-start' }}
           renderItem={({ item }) => (
             <Pressable
@@ -100,17 +103,18 @@ export default function CatalogScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#111' },
-  searchRow: { flexDirection: 'row', padding: 8, gap: 8 },
+  headerRow: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', padding: 8 },
+  searchIcon: { position: 'absolute', left: 20, zIndex: 1 },
   input: {
     flex: 1,
     backgroundColor: '#222',
     color: '#fff',
     borderRadius: 8,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingLeft: 36,
+    paddingVertical: 10,
   },
-  libBtn: { justifyContent: 'center', paddingHorizontal: 10 },
-  libBtnText: { color: '#6cf' },
   card: { padding: 6 },
   cover: { width: '100%', aspectRatio: 2 / 3, borderRadius: 6, backgroundColor: '#333' },
   title: { color: '#eee', fontSize: 11, marginTop: 4 },

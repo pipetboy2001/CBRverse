@@ -59,6 +59,16 @@ export async function searchCatalog({ q = '', page = 1 }) {
   return parseCatalogPage(html);
 }
 
+function parseMeta(root) {
+  const meta = {};
+  root.querySelectorAll('.post-content_item').forEach((el) => {
+    const heading = text(el.querySelector('.summary-heading'));
+    const content = text(el.querySelector('.summary-content'));
+    if (heading) meta[heading] = content;
+  });
+  return meta;
+}
+
 export async function getSeries(slug) {
   const seriesUrl = `${BASE}/comic/${slug}/`;
   const html = await fetchHtml(seriesUrl);
@@ -67,6 +77,11 @@ export async function getSeries(slug) {
   const coverImg = root.querySelector('.summary_image img');
   const cover = attr(coverImg, 'data-src') || attr(coverImg, 'src') || null;
   const description = text(root.querySelector('.summary__content')) || null;
+  const meta = parseMeta(root);
+  const authors = meta['Autores'] || null;
+  const artists = meta['Artistas'] || null;
+  const genres = meta['Género(s)'] || null;
+  const status = meta['Estado'] || null;
 
   const chaptersHtml = await fetchHtml(`${seriesUrl}ajax/chapters/?t=1`, { method: 'POST' });
   const chaptersRoot = parse(chaptersHtml);
@@ -81,7 +96,7 @@ export async function getSeries(slug) {
   });
   chapters.reverse();
 
-  return { slug, title, cover, description, chapters };
+  return { slug, title, cover, description, authors, artists, genres, status, chapters };
 }
 
 export async function getChapterImages(seriesSlug, chapterSlug) {
