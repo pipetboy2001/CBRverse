@@ -4,11 +4,14 @@ import { View, Text, Image, FlatList, Pressable, StyleSheet, ActivityIndicator }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLibraryQuery } from '../queries';
 import { useAuth } from '../AuthContext';
+import { useThemedStyles, useTheme } from '../theme';
 
 export default function LibraryScreen({ navigation }) {
   const { token, logout } = useAuth();
   const { data: items = [], isLoading, refetch } = useLibraryQuery(token);
   const insets = useSafeAreaInsets();
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
 
   useFocusEffect(
     useCallback(() => {
@@ -29,7 +32,7 @@ export default function LibraryScreen({ navigation }) {
       }
       ListEmptyComponent={
         isLoading ? (
-          <ActivityIndicator color="#fff" style={{ marginTop: 40 }} />
+          <ActivityIndicator color={c.text} style={{ marginTop: 40 }} />
         ) : (
           <Text style={styles.empty}>Todavia no has leido nada. Busca un comic y empieza a leer.</Text>
         )
@@ -50,13 +53,14 @@ export default function LibraryScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#111' },
+const makeStyles = (c) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: c.background },
   logout: { alignSelf: 'flex-end', padding: 8, marginBottom: 8 },
-  logoutText: { color: '#f66' },
-  empty: { color: '#777', textAlign: 'center', marginTop: 40 },
+  logoutText: { color: c.danger },
+  empty: { color: c.textMuted, textAlign: 'center', marginTop: 40 },
   row: { flexDirection: 'row', gap: 12, marginBottom: 12, alignItems: 'center' },
-  cover: { width: 56, height: 84, borderRadius: 6, backgroundColor: '#333' },
-  title: { color: '#eee', fontSize: 15, fontWeight: '600' },
-  meta: { color: '#888', fontSize: 12, marginTop: 4 },
+  cover: { width: 56, height: 84, borderRadius: 6, backgroundColor: c.surfaceHigh },
+  title: { color: c.text, fontSize: 15, fontWeight: '600' },
+  meta: { color: c.textMuted, fontSize: 12, marginTop: 4 },
 });

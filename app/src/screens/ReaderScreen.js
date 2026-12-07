@@ -9,12 +9,13 @@ import { chapterQuery, useMarkReadMutation } from '../queries';
 import { useAuth, storage } from '../AuthContext';
 import ZoomablePage from '../ZoomablePage';
 import PageTimeline from '../PageTimeline';
-
-const MODE_KEY = 'reader_mode';
-const MODES = {
-  vertical: { label: 'Cascada', icon: 'reorder-four', hint: 'Desliza hacia abajo para leer de corrido.' },
-  paged: { label: 'Libro', icon: 'book', hint: 'Desliza a los lados para pasar de pagina.' },
-};
+import { useTheme } from '../theme';
+import {
+  READER_MODE_KEY as MODE_KEY,
+  READER_MODES as MODES,
+  READER_ORIENTATION_KEY,
+  READER_ORIENTATIONS,
+} from '../readerPrefs';
 
 const lockOrientation = (landscape) =>
   ScreenOrientation.lockAsync(
@@ -25,6 +26,7 @@ export default function ReaderScreen({ route, navigation }) {
   const { seriesSlug, seriesTitle, cover, chapters, index } = route.params;
   const { token } = useAuth();
   const insets = useSafeAreaInsets();
+  const { colors: c } = useTheme(); // reader chrome stays dark; only accents follow the theme
   const markReadMutation = useMarkReadMutation(token);
   const markedRef = useRef(new Set());
   const listRef = useRef(null);
@@ -62,6 +64,11 @@ export default function ReaderScreen({ route, navigation }) {
 
   useEffect(() => {
     storage.getItemAsync(MODE_KEY).then((m) => MODES[m] && setMode(m));
+    storage.getItemAsync(READER_ORIENTATION_KEY).then((o) => {
+      if (o !== 'landscape') return;
+      lockOrientation(true);
+      setLandscape(true);
+    });
     return () => lockOrientation(false); // the rest of the app is portrait-only
   }, []);
 
@@ -103,6 +110,7 @@ export default function ReaderScreen({ route, navigation }) {
     setZoomed(false);
     lockOrientation(!landscape);
     setLandscape(!landscape);
+    storage.setItemAsync(READER_ORIENTATION_KEY, landscape ? 'portrait' : 'landscape');
   };
 
 
@@ -131,7 +139,7 @@ export default function ReaderScreen({ route, navigation }) {
       <View style={[styles.endCard, { width: pageW, height: pageH }]}>
         <Text style={styles.endLabel}>Finalizado</Text>
         <Text style={styles.endTitle}>{chapters[ci].title}</Text>
-        <View style={styles.endDivider} />
+        <View style={[styles.endDivider, { backgroundColor: c.primary }]} />
         {next ? (
           <>
             <Text style={styles.endLabel}>Siguiente</Text>
@@ -142,7 +150,7 @@ export default function ReaderScreen({ route, navigation }) {
                 {paged ? 'deslizando' : 'bajando'} para empezar
               </Text>
             ) : (
-              <ActivityIndicator color="#3673f5" style={{ marginTop: 16 }} />
+              <ActivityIndicator color={c.primary} style={{ marginTop: 16 }} />
             )}
           </>
         ) : (
@@ -154,7 +162,7 @@ export default function ReaderScreen({ route, navigation }) {
 
   return (
     <View style={styles.container} onLayout={(e) => setSize(e.nativeEvent.layout)}>
-      <StatusBar hidden={!controlsVisible} />
+      <StatusBar style="light" hidden={!controlsVisible} />
       {failed ? (
         <Text style={styles.error}>No se pudo cargar el capitulo.</Text>
       ) : !ready ? (
@@ -227,12 +235,12 @@ export default function ReaderScreen({ route, navigation }) {
                     <Pressable
                       key={key}
                       onPress={() => changeMode(key)}
-                      style={[styles.segmentBtn, mode === key && styles.segmentBtnActive]}
+                      style={[styles.segmentBtn, mode === key && { backgroundColor: c.primary }]}
                       accessibilityRole="button"
                       accessibilityState={{ selected: mode === key }}
                     >
-                      <Ionicons name={m.icon} size={16} color="#fff" />
-                      <Text style={styles.segmentText}>{m.label}</Text>
+                      <Ionicons name={m.icon} size={16} color={mode === key ? c.onPrimary : '#fff'} />
+                      <Text style={[styles.segmentText, mode === key && { color: c.onPrimary }]}>{m.label}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -279,8 +287,8 @@ export default function ReaderScreen({ route, navigation }) {
                 onPress={() => changeMode(paged ? 'vertical' : 'paged')}
               />
               <ActionButton
-                icon={landscape ? 'phone-portrait-outline' : 'phone-landscape-outline'}
-                label={landscape ? 'Vertical' : 'Horizontal'}
+                icon={READER_ORIENTATIONS[landscape ? 'portrait' : 'landscape'].icon}
+                label={READER_ORIENTATIONS[landscape ? 'portrait' : 'landscape'].label}
                 onPress={toggleRotation}
               />
             </View>
@@ -307,7 +315,7 @@ const styles = StyleSheet.create({
   endCard: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32, gap: 6 },
   endLabel: { color: '#888', fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1 },
   endTitle: { color: '#fff', fontSize: 22, fontWeight: '700', textAlign: 'center' },
-  endDivider: { width: 48, height: 2, backgroundColor: '#3673f5', marginVertical: 24 },
+  endDivider: { width: 48, height: 2, marginVertical: 24 },
   endHint: { color: '#777', fontSize: 13, marginTop: 20 },
   topBar: {
     position: 'absolute',
@@ -366,6 +374,5 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 8,
   },
-  segmentBtnActive: { backgroundColor: '#3673f5' },
   segmentText: { color: '#fff', fontWeight: '600' },
 });

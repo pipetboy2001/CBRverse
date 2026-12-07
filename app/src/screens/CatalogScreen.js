@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useCatalogQuery } from '../queries';
 import Logo from '../Logo';
+import { useThemedStyles, useTheme } from '../theme';
 
 const TILE_TARGET_WIDTH = 150;
 const TILE_MAX_WIDTH = 200;
@@ -27,6 +28,8 @@ export default function CatalogScreen({ navigation }) {
   const hasNext = data?.hasNext ?? false;
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const numColumns = Math.max(2, Math.floor(width / TILE_TARGET_WIDTH));
   const tileWidth = Math.min(TILE_MAX_WIDTH, width / numColumns);
 
@@ -41,11 +44,11 @@ export default function CatalogScreen({ navigation }) {
         <Logo size={26} />
       </View>
       <View style={styles.searchRow}>
-        <Ionicons name="search" size={18} color="#9E9E9E" style={styles.searchIcon} />
+        <Ionicons name="search" size={18} color={c.textMuted} style={styles.searchIcon} />
         <TextInput
           style={styles.input}
           placeholder="Buscar comics..."
-          placeholderTextColor="#9E9E9E"
+          placeholderTextColor={c.textMuted}
           value={query}
           onChangeText={setQuery}
           onSubmitEditing={search}
@@ -54,7 +57,7 @@ export default function CatalogScreen({ navigation }) {
       </View>
 
       {isLoading ? (
-        <ActivityIndicator style={{ marginTop: 40 }} color="#fff" />
+        <ActivityIndicator style={{ marginTop: 40 }} color={c.text} />
       ) : (
         <FlatList
           data={items}
@@ -84,7 +87,7 @@ export default function CatalogScreen({ navigation }) {
                 <Text style={styles.pagerText}>Anterior</Text>
               </Pressable>
               <Text style={styles.pagerLabel}>
-                {isFetching ? <ActivityIndicator size="small" color="#888" /> : `Pagina ${page}`}
+                {isFetching ? <ActivityIndicator size="small" color={c.textMuted} /> : `Pagina ${page}`}
               </Text>
               <Pressable
                 disabled={!hasNext}
@@ -101,23 +104,24 @@ export default function CatalogScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#111' },
+const makeStyles = (c) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: c.background },
   headerRow: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 },
   searchRow: { flexDirection: 'row', alignItems: 'center', padding: 8 },
   searchIcon: { position: 'absolute', left: 20, zIndex: 1 },
   input: {
     flex: 1,
-    backgroundColor: '#222',
-    color: '#fff',
+    backgroundColor: c.surface,
+    color: c.text,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingLeft: 36,
     paddingVertical: 10,
   },
   card: { padding: 6 },
-  cover: { width: '100%', aspectRatio: 2 / 3, borderRadius: 6, backgroundColor: '#333' },
-  title: { color: '#eee', fontSize: 11, marginTop: 4 },
+  cover: { width: '100%', aspectRatio: 2 / 3, borderRadius: 6, backgroundColor: c.surfaceHigh },
+  title: { color: c.text, fontSize: 11, marginTop: 4 },
   pager: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -126,8 +130,8 @@ const styles = StyleSheet.create({
     paddingVertical: 20,
     width: '100%',
   },
-  pagerBtn: { backgroundColor: '#222', borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16 },
+  pagerBtn: { backgroundColor: c.surface, borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16 },
   pagerBtnDisabled: { opacity: 0.4 },
-  pagerText: { color: '#fff', fontWeight: '600' },
-  pagerLabel: { color: '#999', minWidth: 90, textAlign: 'center' },
+  pagerText: { color: c.text, fontWeight: '600' },
+  pagerLabel: { color: c.textSecondary, minWidth: 90, textAlign: 'center' },
 });

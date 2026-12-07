@@ -13,8 +13,10 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '../AuthContext';
 import { loginSchema, registerSchema } from '../schemas';
+import { useThemedStyles, useTheme } from '../theme';
 
 function IllustrationPanel() {
+  const styles = useThemedStyles(makeStyles);
   return (
     <LinearGradient colors={['#3673f5', '#1a2a6c', '#0a0a14']} style={styles.illustration}>
       <View style={[styles.panel, { top: 60, left: 40, transform: [{ rotate: '-6deg' }] }]} />
@@ -40,6 +42,8 @@ export default function LoginScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 900;
   const busy = loginPending || registerPending;
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
 
   const submit = async () => {
     setServerError(null);
@@ -87,7 +91,7 @@ export default function LoginScreen() {
               <TextInput
                 style={styles.input}
                 placeholder="Email"
-                placeholderTextColor="#777"
+                placeholderTextColor={c.textMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType="email-address"
@@ -102,7 +106,7 @@ export default function LoginScreen() {
               <TextInput
                 style={styles.input}
                 placeholder="Contrasena"
-                placeholderTextColor="#777"
+                placeholderTextColor={c.textMuted}
                 secureTextEntry
                 returnKeyType={isRegister ? 'next' : 'done'}
                 value={password}
@@ -117,7 +121,7 @@ export default function LoginScreen() {
                 <TextInput
                   style={styles.input}
                   placeholder="Confirmar contrasena"
-                  placeholderTextColor="#777"
+                  placeholderTextColor={c.textMuted}
                   secureTextEntry
                   returnKeyType="done"
                   value={confirmPassword}
@@ -154,8 +158,9 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#111' },
+const makeStyles = (c) =>
+  StyleSheet.create({
+  root: { flex: 1, backgroundColor: c.background },
   rootRow: { flexDirection: 'row' },
   illustration: { flex: 1, overflow: 'hidden', justifyContent: 'flex-end', padding: 48 },
   panel: {
@@ -194,32 +199,32 @@ const styles = StyleSheet.create({
   illustrationTagline: { color: '#cfd8ff', fontSize: 16, marginTop: 8 },
   formSide: { flex: 1 },
   formScroll: { flexGrow: 1, justifyContent: 'center', padding: 24 },
-  mobileTitle: { color: '#fff', fontSize: 32, fontWeight: '800', textAlign: 'center' },
-  mobileTagline: { color: '#999', fontSize: 14, textAlign: 'center', marginBottom: 24 },
+  mobileTitle: { color: c.text, fontSize: 32, fontWeight: '800', textAlign: 'center' },
+  mobileTagline: { color: c.textSecondary, fontSize: 14, textAlign: 'center', marginBottom: 24 },
   card: {
     width: '100%',
     maxWidth: 420,
     alignSelf: 'center',
-    backgroundColor: '#1a1a1a',
+    backgroundColor: c.surface,
     borderRadius: 16,
     padding: 24,
     gap: 4,
     borderWidth: 1,
-    borderColor: '#262626',
+    borderColor: c.border,
   },
-  cardTitle: { color: '#fff', fontSize: 22, fontWeight: '700', marginBottom: 16, textAlign: 'center' },
+  cardTitle: { color: c.text, fontSize: 22, fontWeight: '700', marginBottom: 16, textAlign: 'center' },
   field: { marginBottom: 10 },
   input: {
-    backgroundColor: '#222',
-    color: '#fff',
+    backgroundColor: c.surfaceHigh,
+    color: c.text,
     borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
-  fieldError: { color: '#f66', fontSize: 12, marginTop: 4 },
-  serverError: { color: '#f66', textAlign: 'center', marginBottom: 8 },
+  fieldError: { color: c.danger, fontSize: 12, marginTop: 4 },
+  serverError: { color: c.danger, textAlign: 'center', marginBottom: 8 },
   button: {
-    backgroundColor: '#3673f5',
+    backgroundColor: c.primary,
     borderRadius: 8,
     padding: 14,
     alignItems: 'center',
@@ -227,6 +232,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: '#fff', fontWeight: '600' },
-  switchText: { color: '#6cf', textAlign: 'center' },
+  buttonText: { color: c.onPrimary, fontWeight: '600' },
+  switchText: { color: c.primary, textAlign: 'center' },
 });

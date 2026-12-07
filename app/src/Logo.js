@@ -1,4 +1,5 @@
 import { View, Text, StyleSheet } from 'react-native';
+import { useTheme } from './theme';
 
 const BLUE = '#3673f5';
 const YELLOW = '#ffb703';
@@ -34,15 +35,16 @@ export function LogoMark({ size = 32 }) {
 }
 
 export default function Logo({ size = 32, fontSize }) {
+  const { colors } = useTheme();
   return (
     <View style={styles.row}>
       <LogoMark size={size} />
-      <Text style={[styles.wordmark, { fontSize: fontSize || size * 0.7 }]}>Viñeta</Text>
+      <Text style={[styles.wordmark, { color: colors.text, fontSize: fontSize || size * 0.7 }]}>Viñeta</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  wordmark: { color: '#fff', fontWeight: '800' },
+  wordmark: { fontWeight: '800' },
 });

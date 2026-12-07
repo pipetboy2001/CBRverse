@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react';
 import { View, Text, PanResponder, StyleSheet } from 'react-native';
+import { useTheme } from './theme';
 
 // Scrubber: one tick per page; tap or drag along it to jump. `page` and onChange use 0-based indexes.
 export default function PageTimeline({ page, total, onChange }) {
   const [drag, setDrag] = useState(null);
+  const { colors } = useTheme();
   const g = useRef({ width: 1, origin: 0, last: null }).current;
   Object.assign(g, { total, onChange }); // responder is created once; read live props through the ref
 
@@ -50,7 +52,7 @@ export default function PageTimeline({ page, total, onChange }) {
           <View
             key={i}
             pointerEvents="none"
-            style={[styles.tick, i < shown && styles.tickRead, i === shown && styles.tickCurrent]}
+            style={[styles.tick, i < shown && { backgroundColor: colors.primary }, i === shown && styles.tickCurrent]}
           />
         ))}
       </View>
@@ -74,6 +76,5 @@ const styles = StyleSheet.create({
   total: { color: '#777', fontSize: 12, minWidth: 20, textAlign: 'center' },
   track: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center' },
   tick: { flex: 1, height: 12, marginHorizontal: 0.75, borderRadius: 1, backgroundColor: '#444' },
-  tickRead: { backgroundColor: '#3673f5' },
   tickCurrent: { height: 26, backgroundColor: '#fff' },
 });

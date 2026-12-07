@@ -21,6 +21,7 @@ import {
   useMarkUnreadMutation,
 } from '../queries';
 import { useAuth } from '../AuthContext';
+import { useThemedStyles, useTheme } from '../theme';
 
 function AddToListModal({ visible, onClose, series }) {
   const { token } = useAuth();
@@ -28,6 +29,8 @@ function AddToListModal({ visible, onClose, series }) {
   const createTag = useCreateTagMutation(token);
   const toggle = useToggleTagSeriesMutation(token);
   const [newTagName, setNewTagName] = useState('');
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
 
   const seriesPayload = { seriesSlug: series?.slug, seriesTitle: series?.title, cover: series?.cover };
 
@@ -66,7 +69,7 @@ function AddToListModal({ visible, onClose, series }) {
           <TextInput
             style={styles.newTagInput}
             placeholder="Nueva lista..."
-            placeholderTextColor="#777"
+            placeholderTextColor={c.textMuted}
             value={newTagName}
             onChangeText={setNewTagName}
             onSubmitEditing={createAndAdd}
@@ -86,6 +89,8 @@ function AddToListModal({ visible, onClose, series }) {
 
 function SeriesHeader({ series, readSet, onPressCta, onOpenModal }) {
   const [expanded, setExpanded] = useState(false);
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const meta = [
     series.authors && { label: 'Autor(es)', value: series.authors },
     series.artists && { label: 'Artista(s)', value: series.artists },
@@ -128,11 +133,11 @@ function SeriesHeader({ series, readSet, onPressCta, onOpenModal }) {
 
       <View style={styles.actionsRow}>
         <Pressable style={styles.ctaBtn} onPress={() => onPressCta(ctaIndex)}>
-          <Ionicons name="play" size={16} color="#fff" />
+          <Ionicons name="play" size={16} color={c.onPrimary} />
           <Text style={styles.ctaText}>{ctaLabel}</Text>
         </Pressable>
         <Pressable style={styles.addToListBtn} onPress={onOpenModal}>
-          <Ionicons name="bookmark-outline" size={16} color="#6cf" />
+          <Ionicons name="bookmark-outline" size={16} color={c.primary} />
         </Pressable>
       </View>
     </View>
@@ -148,12 +153,14 @@ export default function SeriesScreen({ route, navigation }) {
   const [modalVisible, setModalVisible] = useState(false);
   const insets = useSafeAreaInsets();
   const headerShownRef = useRef(false);
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
 
   useEffect(() => {
     navigation.setOptions({ title: '' });
   }, []);
 
-  if (isLoading || !series) return <ActivityIndicator style={{ flex: 1 }} color="#fff" />;
+  if (isLoading || !series) return <ActivityIndicator style={{ flex: 1 }} color={c.text} />;
 
   const readSet = new Set(series.readSlugs);
 
@@ -216,7 +223,7 @@ export default function SeriesScreen({ route, navigation }) {
                 <Ionicons
                   name={isRead ? 'checkmark-circle' : 'checkmark-circle-outline'}
                   size={22}
-                  color={isRead ? '#3673f5' : '#555'}
+                  color={isRead ? c.primary : c.textMuted}
                 />
               </Pressable>
             </Pressable>
@@ -228,31 +235,32 @@ export default function SeriesScreen({ route, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#111' },
+const makeStyles = (c) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: c.background },
   topRow: { flexDirection: 'row', padding: 16, gap: 14 },
-  cover: { width: 110, height: 165, borderRadius: 8, backgroundColor: '#333' },
+  cover: { width: 110, height: 165, borderRadius: 8, backgroundColor: c.surfaceHigh },
   metaCol: { flex: 1, justifyContent: 'center' },
-  title: { color: '#fff', fontSize: 18, fontWeight: '700', marginBottom: 6 },
-  metaLine: { color: '#bbb', fontSize: 12, marginTop: 2 },
-  metaLabel: { color: '#888' },
-  synopsis: { color: '#ccc', fontSize: 13, lineHeight: 18, paddingHorizontal: 16 },
-  synopsisToggle: { color: '#6cf', fontSize: 12, paddingHorizontal: 16, marginTop: 4, marginBottom: 4 },
+  title: { color: c.text, fontSize: 18, fontWeight: '700', marginBottom: 6 },
+  metaLine: { color: c.textSecondary, fontSize: 12, marginTop: 2 },
+  metaLabel: { color: c.textMuted },
+  synopsis: { color: c.textSecondary, fontSize: 13, lineHeight: 18, paddingHorizontal: 16 },
+  synopsisToggle: { color: c.primary, fontSize: 12, paddingHorizontal: 16, marginTop: 4, marginBottom: 4 },
   actionsRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
   ctaBtn: {
     flex: 1,
     flexDirection: 'row',
     gap: 8,
-    backgroundColor: '#3673f5',
+    backgroundColor: c.primary,
     borderRadius: 8,
     paddingVertical: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ctaText: { color: '#fff', fontWeight: '700' },
+  ctaText: { color: c.onPrimary, fontWeight: '700' },
   addToListBtn: {
     width: 44,
-    backgroundColor: '#222',
+    backgroundColor: c.surface,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
@@ -264,35 +272,35 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#222',
+    borderBottomColor: c.border,
   },
-  chapterTitle: { color: '#eee', fontSize: 15 },
-  read: { color: '#666' },
-  chapterDate: { color: '#777', fontSize: 12, marginTop: 2 },
+  chapterTitle: { color: c.text, fontSize: 15 },
+  read: { color: c.textMuted },
+  chapterDate: { color: c.textMuted, fontSize: 12, marginTop: 2 },
   checkBtn: { paddingLeft: 12 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
   modalSheet: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: c.surface,
     padding: 20,
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
   },
-  modalTitle: { color: '#fff', fontSize: 18, fontWeight: '700', marginBottom: 12 },
-  modalEmpty: { color: '#777', paddingVertical: 12 },
+  modalTitle: { color: c.text, fontSize: 18, fontWeight: '700', marginBottom: 12 },
+  modalEmpty: { color: c.textMuted, paddingVertical: 12 },
   tagRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, gap: 10 },
-  tagCheckbox: { color: '#6cf', fontSize: 15, width: 28 },
-  tagName: { color: '#eee', fontSize: 15 },
+  tagCheckbox: { color: c.primary, fontSize: 15, width: 28 },
+  tagName: { color: c.text, fontSize: 15 },
   newTagRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   newTagInput: {
     flex: 1,
-    backgroundColor: '#222',
-    color: '#fff',
+    backgroundColor: c.surfaceHigh,
+    color: c.text,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  newTagBtn: { backgroundColor: '#3673f5', borderRadius: 8, justifyContent: 'center', paddingHorizontal: 14 },
-  newTagBtnText: { color: '#fff', fontWeight: '600' },
+  newTagBtn: { backgroundColor: c.primary, borderRadius: 8, justifyContent: 'center', paddingHorizontal: 14 },
+  newTagBtnText: { color: c.onPrimary, fontWeight: '600' },
   modalClose: { marginTop: 16, alignItems: 'center', padding: 10 },
-  modalCloseText: { color: '#6cf', fontWeight: '600' },
+  modalCloseText: { color: c.primary, fontWeight: '600' },
 });
