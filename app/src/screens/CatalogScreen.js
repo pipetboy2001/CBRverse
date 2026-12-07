@@ -8,8 +8,12 @@ import {
   Pressable,
   StyleSheet,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import { useCatalogQuery } from '../queries';
+
+const TILE_TARGET_WIDTH = 150;
+const TILE_MAX_WIDTH = 200;
 
 export default function CatalogScreen({ navigation }) {
   const [query, setQuery] = useState('');
@@ -17,6 +21,9 @@ export default function CatalogScreen({ navigation }) {
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } =
     useCatalogQuery(submittedQuery);
   const items = data?.pages.flatMap((p) => p.items) ?? [];
+  const { width } = useWindowDimensions();
+  const numColumns = Math.max(2, Math.floor(width / TILE_TARGET_WIDTH));
+  const tileWidth = Math.min(TILE_MAX_WIDTH, width / numColumns);
 
   return (
     <View style={styles.container}>
@@ -40,15 +47,17 @@ export default function CatalogScreen({ navigation }) {
         <FlatList
           data={items}
           keyExtractor={(item) => item.slug}
-          numColumns={3}
-          contentContainerStyle={{ padding: 8 }}
+          key={numColumns}
+          numColumns={numColumns}
+          contentContainerStyle={{ padding: 8, alignItems: 'center' }}
+          columnWrapperStyle={{ justifyContent: 'flex-start' }}
           onEndReached={() => {
             if (hasNextPage && !isFetchingNextPage) fetchNextPage();
           }}
           onEndReachedThreshold={0.5}
           renderItem={({ item }) => (
             <Pressable
-              style={styles.card}
+              style={[styles.card, { width: tileWidth }]}
               onPress={() => navigation.navigate('Series', { slug: item.slug, title: item.title })}
             >
               <Image source={{ uri: item.cover }} style={styles.cover} resizeMode="cover" />
@@ -77,7 +86,7 @@ const styles = StyleSheet.create({
   },
   libBtn: { justifyContent: 'center', paddingHorizontal: 10 },
   libBtnText: { color: '#6cf' },
-  card: { flex: 1 / 3, padding: 6 },
+  card: { padding: 6 },
   cover: { width: '100%', aspectRatio: 2 / 3, borderRadius: 6, backgroundColor: '#333' },
   title: { color: '#eee', fontSize: 11, marginTop: 4 },
 });
