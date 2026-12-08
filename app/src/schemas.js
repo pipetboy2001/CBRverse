@@ -8,7 +8,7 @@ export const loginSchema = z.object({
 export const registerSchema = z
   .object({
     email: z.string().trim().min(1, 'El email es obligatorio').email('Email inválido'),
-    password: z.string().min(6, 'Mínimo 6 caracteres'),
+    password: z.string().min(8, 'Mínimo 8 caracteres'),
     confirmPassword: z.string().min(1, 'Confirma tu contraseña'),
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -19,7 +19,7 @@ export const registerSchema = z
 export const changePasswordSchema = z
   .object({
     password: z.string().min(1, 'Escribe tu contraseña actual'),
-    newPassword: z.string().min(6, 'Mínimo 6 caracteres'),
+    newPassword: z.string().min(8, 'Mínimo 8 caracteres'),
     confirmPassword: z.string(),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {

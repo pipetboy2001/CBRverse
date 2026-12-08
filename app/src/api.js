@@ -2,6 +2,9 @@ import { isLocal, getLocalChapter, getLocalSeries, setLocalRead } from './localC
 import { searchCatalog, getSeries as scrapeSeries, getChapterImages } from './scraper';
 
 export const BASE_URL = 'https://vigneta.vercel.app';
+// Páginas estáticas del lector web (public/).
+export const PRIVACY_URL = 'https://cbrverse.vercel.app/privacidad.html';
+export const TERMS_URL = 'https://cbrverse.vercel.app/terminos.html';
 
 function authHeaders(token) {
   return token ? { Authorization: `Bearer ${token}` } : {};
@@ -20,6 +23,7 @@ async function postAuth(path, email, password) {
     body: JSON.stringify({ email, password }),
   });
   const data = await res.json();
+  if (res.status === 429) throw new Error('Demasiados intentos. Espera 15 minutos.');
   if (!res.ok) throw new Error(data.error || 'auth failed');
   return data;
 }

@@ -7,7 +7,12 @@ import { changePasswordSchema } from '../schemas';
 import { SettingsPage, RowGroup } from '../settingsUi';
 
 const errorText = (error, fallback) =>
-  error && (error.message === 'wrong password' ? 'La contraseña actual no es correcta.' : fallback);
+  error &&
+  (error.message === 'wrong password'
+    ? 'La contraseña actual no es correcta.'
+    : error.message === 'too many attempts'
+      ? 'Demasiados intentos. Espera 15 minutos.'
+      : fallback);
 
 const passwordField = { secureTextEntry: true, autoCapitalize: 'none', autoCorrect: false };
 const EMPTY = { password: '', newPassword: '', confirmPassword: '' };

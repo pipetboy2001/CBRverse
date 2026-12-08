@@ -48,6 +48,10 @@ public/lib/      # librerías de descompresión vendored (jszip, libunrar, libun
 
 El PDF se procesa con [`pdfjs-dist`](https://www.npmjs.com/package/pdfjs-dist) (dependencia npm). Los formatos CBR/CBZ/ZIP/RAR se procesan con librerías vendored en `public/lib/`, cargadas dinámicamente en el navegador.
 
+## App móvil
+
+Cómo generar el APK: [app/README.md](./app/README.md).
+
 ## Contribuir
 
 Ver [CONTRIBUTING.md](./CONTRIBUTING.md).

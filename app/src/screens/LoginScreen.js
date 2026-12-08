@@ -9,8 +9,10 @@ import {
   ScrollView,
   Platform,
   useWindowDimensions,
+  Linking,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { PRIVACY_URL, TERMS_URL } from '../api';
 import { LogoMark } from '../Logo';
 import { useAuth } from '../AuthContext';
 import { loginSchema, registerSchema } from '../schemas';
@@ -138,6 +140,20 @@ export default function LoginScreen() {
               </View>
             )}
 
+            {isRegister && (
+              <Text style={styles.legal}>
+                Al crear la cuenta aceptas los{' '}
+                <Text style={styles.legalLink} accessibilityRole="link" onPress={() => Linking.openURL(TERMS_URL)}>
+                  términos de uso
+                </Text>{' '}
+                y la{' '}
+                <Text style={styles.legalLink} accessibilityRole="link" onPress={() => Linking.openURL(PRIVACY_URL)}>
+                  política de privacidad
+                </Text>
+                .
+              </Text>
+            )}
+
             {serverError && <Text style={styles.serverError}>{serverError}</Text>}
 
             <Pressable
@@ -238,5 +254,7 @@ const makeStyles = (c) =>
   },
   buttonDisabled: { opacity: 0.6 },
   buttonText: { color: c.onPrimary, fontWeight: '600' },
+  legal: { color: c.textMuted, fontSize: 12, textAlign: 'center' },
+  legalLink: { color: c.primary },
   switchText: { color: c.primary, textAlign: 'center' },
 });
