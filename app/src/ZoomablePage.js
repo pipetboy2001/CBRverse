@@ -47,7 +47,9 @@ export default function ZoomablePage({ children, width, height, insetX = 0, inse
     g.onZoomChange?.(s > 1 || g.pinchDist > 0);
   };
 
-  const handleTap = () => {
+  // x/y: posición del toque relativa a este contenedor, para que quien use onTap
+  // pueda distinguir zonas (ej. costados para pasar de página).
+  const handleTap = (x, y) => {
     const now = Date.now();
     if (now - g.lastTap < DOUBLE_TAP_MS) {
       clearTimeout(g.tapTimer);
@@ -55,7 +57,7 @@ export default function ZoomablePage({ children, width, height, insetX = 0, inse
       apply(g.scale > 1 ? 1 : DOUBLE_TAP_SCALE, 0, 0, true);
     } else {
       g.lastTap = now;
-      g.tapTimer = setTimeout(() => g.onTap?.(), DOUBLE_TAP_MS);
+      g.tapTimer = setTimeout(() => g.onTap?.(x, y), DOUBLE_TAP_MS);
     }
   };
 
@@ -99,9 +101,9 @@ export default function ZoomablePage({ children, width, height, insetX = 0, inse
           g.moved = true;
         }
       },
-      onPanResponderRelease: () => {
+      onPanResponderRelease: (e) => {
         g.pinchDist = 0;
-        if (!g.moved) handleTap();
+        if (!g.moved) handleTap(e.nativeEvent.locationX, e.nativeEvent.locationY);
         else apply(g.scale < 1.05 ? 1 : g.scale, g.x, g.y, g.scale < 1.05);
       },
       onPanResponderTerminate: () => {

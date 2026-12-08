@@ -32,6 +32,8 @@ export default function ReaderScreen({ route, navigation }) {
   const markedRef = useRef(new Set());
   const listRef = useRef(null);
   const restoreItem = useRef(0);
+  const scrollOffset = useRef(0);
+  const [hint, setHint] = useState(true);
   const [size, setSize] = useState(null);
   const [mode, setMode] = useState('vertical');
   const [landscape, setLandscape] = useState(false);
@@ -90,6 +92,14 @@ export default function ReaderScreen({ route, navigation }) {
   }, [index]);
 
   const currentChapter = chapters[current.ci];
+
+  // El cartel de "tocá para avanzar/retroceder" aparece al abrir y cada vez que
+  // cambia de modo, porque las zonas tocables son distintas en libro y cascada.
+  useEffect(() => {
+    setHint(true);
+    const t = setTimeout(() => setHint(false), 2500);
+    return () => clearTimeout(t);
+  }, [mode]);
 
   const goTo = (newIndex) => {
     setZoomed(false);
@@ -187,6 +197,33 @@ export default function ReaderScreen({ route, navigation }) {
 
   const toggleControls = () => setControlsVisible((v) => !v);
 
+  // Las zonas de los costados (libro) o arriba/abajo (cascada) avanzan o retroceden;
+  // el centro solo muestra/oculta los controles. EDGE es la fracción de cada lado.
+  const EDGE = 0.3;
+
+  const onPageTap = (x) => {
+    setHint(false);
+    if (x < pageW * EDGE) turnPage(-1);
+    else if (x > pageW * (1 - EDGE)) turnPage(1);
+    else toggleControls();
+  };
+
+  const turnPage = (dir) => {
+    const idx = Math.min(Math.max(currentItem() + dir, 0), items.length - 1);
+    listRef.current?.scrollToIndex({ index: idx, animated: true });
+  };
+
+  const onCascadeTap = (x, y) => {
+    setHint(false);
+    if (y < size.height * EDGE) scrollBy(-size.height);
+    else if (y > size.height * (1 - EDGE)) scrollBy(size.height);
+    else toggleControls();
+  };
+
+  const scrollBy = (delta) => {
+    listRef.current?.scrollToOffset({ offset: Math.max(0, scrollOffset.current + delta), animated: true });
+  };
+
   // Modo libro: cada página es su propio ZoomablePage (una sola en pantalla a la vez).
   // Modo cascada: las imágenes van sueltas y es la lista entera la que se envuelve en
   // un ZoomablePage más abajo, para que el pellizco agrande todas las páginas juntas.
@@ -202,6 +239,10 @@ export default function ReaderScreen({ route, navigation }) {
       scrollEnabled={paged ? !zoomed : true}
       showsHorizontalScrollIndicator={false}
       initialScrollIndex={Math.min(restoreItem.current, items.length - 1)}
+      onScroll={(e) => {
+        scrollOffset.current = e.nativeEvent.contentOffset.y;
+      }}
+      scrollEventThrottle={32}
       getItemLayout={(_, i) => {
         const length = paged ? pageW : pageH;
         return { length, offset: length * i, index: i };
@@ -216,7 +257,7 @@ export default function ReaderScreen({ route, navigation }) {
         item.type === 'end' ? (
           renderEndCard(item.ci)
         ) : paged ? (
-          <ZoomablePage width={pageW} height={pageH} insetX={insetX} insetY={insetY} onTap={toggleControls} onZoomChange={setZoomed}>
+          <ZoomablePage width={pageW} height={pageH} insetX={insetX} insetY={insetY} onTap={onPageTap} onZoomChange={setZoomed}>
             <Image source={{ uri: item.uri }} resizeMode="contain" style={{ width: '100%', height: '100%' }} />
           </ZoomablePage>
         ) : (
@@ -236,10 +277,34 @@ export default function ReaderScreen({ route, navigation }) {
       ) : paged ? (
         list
       ) : (
-        <ZoomablePage width={size.width} height={size.height} scrollAxis="vertical" onTap={toggleControls} onZoomChange={setZoomed}>
+        <ZoomablePage width={size.width} height={size.height} scrollAxis="vertical" onTap={onCascadeTap} onZoomChange={setZoomed}>
           {list}
         </ZoomablePage>
       )}
+
+      {ready && hint && (paged ? (
+        <>
+          <View style={[styles.hintZoneV, { left: 0 }]} pointerEvents="none">
+            <Ionicons name="chevron-back" size={20} color="#fff" />
+            <Text style={styles.hintText}>Retroceder</Text>
+          </View>
+          <View style={[styles.hintZoneV, { right: 0 }]} pointerEvents="none">
+            <Ionicons name="chevron-forward" size={20} color="#fff" />
+            <Text style={styles.hintText}>Avanzar</Text>
+          </View>
+        </>
+      ) : (
+        <>
+          <View style={[styles.hintZoneH, { top: 0 }]} pointerEvents="none">
+            <Ionicons name="chevron-up" size={20} color="#fff" />
+            <Text style={styles.hintText}>Retroceder</Text>
+          </View>
+          <View style={[styles.hintZoneH, { bottom: 0 }]} pointerEvents="none">
+            <Text style={styles.hintText}>Avanzar</Text>
+            <Ionicons name="chevron-down" size={20} color="#fff" />
+          </View>
+        </>
+      ))}
 
       {controlsVisible && (
         <>
@@ -355,6 +420,28 @@ const styles = StyleSheet.create({
   endTitle: { color: '#fff', fontSize: 22, fontWeight: '700', textAlign: 'center' },
   endDivider: { width: 48, height: 2, marginVertical: 24 },
   endHint: { color: '#777', fontSize: 13, marginTop: 20 },
+  hintZoneV: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: '30%',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 4,
+  },
+  hintZoneH: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: '30%',
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+  },
+  hintText: { color: '#fff', fontSize: 13, fontWeight: '600' },
   topBar: {
     position: 'absolute',
     top: 0,
