@@ -39,12 +39,14 @@ export async function listLocal() {
   return load()
     .map((s) => {
       const reads = s.issues.map((i) => i.readAt).filter(Boolean).sort();
+      // openedAt covers chapters that were opened but not finished, so the series still shows up in history.
+      const dates = [reads.at(-1), s.openedAt].filter(Boolean).sort();
       return {
         slug: PREFIX + s.id,
         title: s.title,
         cover: pageUri(s.issues[0], s.issues[0].pages[0]),
         readCount: reads.length,
-        lastReadAt: reads.at(-1) ?? null,
+        lastReadAt: dates.at(-1) ?? null,
       };
     })
     .sort((a, b) => byName(a.title, b.title));
@@ -75,6 +77,13 @@ export async function setLocalRead(slug, issueId, read) {
   const index = load();
   const issue = findSeries(index, slug).issues.find((i) => i.id === issueId);
   issue.readAt = read ? new Date().toISOString() : null;
+  save(index);
+}
+
+// Se llama al abrir un capítulo (terminado o no), para que la serie entre al historial.
+export async function touchLocalOpen(slug) {
+  const index = load();
+  findSeries(index, slug).openedAt = new Date().toISOString();
   save(index);
 }
 

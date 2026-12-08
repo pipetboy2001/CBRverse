@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from './api';
 import { LOCAL_SUPPORTED, deleteLocalSeries, isLocal, listLocal } from './localComics';
 
-export function useCatalogQuery(q, page, filter) {
+export function useCatalogQuery(q, page, filter, source) {
   return useQuery({
-    queryKey: ['catalog', q, page, filter],
-    queryFn: () => api.getCatalog(q, page, filter),
+    queryKey: ['catalog', q, page, filter, source],
+    queryFn: () => api.getCatalog(q, page, filter, source),
+    enabled: !!source,
     placeholderData: (previousData) => previousData,
   });
 }
@@ -71,6 +72,17 @@ export function useMarkUnreadMutation(token) {
     onSuccess: (_, { seriesSlug }) => {
       queryClient.invalidateQueries({ queryKey: [isLocal(seriesSlug) ? 'local' : 'library'] });
       queryClient.invalidateQueries({ queryKey: ['series', seriesSlug] });
+    },
+  });
+}
+
+// Se llama al abrir un capítulo, terminado o no, para que la serie suba al historial.
+export function useTouchSeriesOpenMutation(token) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => api.touchSeriesOpen(token, payload),
+    onSuccess: (_, { seriesSlug }) => {
+      queryClient.invalidateQueries({ queryKey: [isLocal(seriesSlug) ? 'local' : 'library'] });
     },
   });
 }

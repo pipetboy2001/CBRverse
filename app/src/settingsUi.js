@@ -28,7 +28,8 @@ export function Hint({ children }) {
   return <Text style={s.hint}>{children}</Text>;
 }
 
-// rows: [{ label, detail?, icon, onPress?, chevron?, danger? }]
+// rows: [{ label, detail?, icon, onPress?, chevron?, checked?, danger? }]
+// checked (true/false) draws a checkbox instead of the chevron; onPress missing/undefined disables the row.
 export function RowGroup({ rows }) {
   const { colors: c } = useTheme();
   const s = useThemedStyles(makeStyles);
@@ -51,7 +52,15 @@ export function RowGroup({ rows }) {
               </Text>
             )}
           </View>
-          {r.chevron && <Ionicons name="chevron-forward" size={18} color={c.textMuted} />}
+          {r.checked !== undefined ? (
+            <Ionicons
+              name={r.checked ? 'checkbox' : 'square-outline'}
+              size={22}
+              color={r.checked ? c.primary : c.textMuted}
+            />
+          ) : (
+            r.chevron && <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+          )}
         </Pressable>
       ))}
     </View>
