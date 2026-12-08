@@ -5,7 +5,7 @@ const sql = neon(process.env.DATABASE_URL);
 // Sin la tabla (migración pendiente) no se limita, para no dejar a nadie sin entrar.
 const ignoreMissingTable = (err) => {
   if (err.code !== '42P01') throw err;
-  console.error('Falta la tabla auth_attempts: aplica backend/schema/auth_attempts.sql');
+  console.error('Falta la tabla auth_attempts: aplica backend/schema/schema.sql');
   return [];
 };
 

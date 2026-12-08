@@ -1,0 +1,44 @@
+-- Esquema de la base de datos (Postgres/Neon). Se puede ejecutar más de una vez.
+
+CREATE TABLE IF NOT EXISTS users (
+  id            serial PRIMARY KEY,
+  email         text NOT NULL UNIQUE,
+  password_hash text NOT NULL,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS read_chapters (
+  user_id       integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  series_slug   text NOT NULL,
+  series_title  text NOT NULL,
+  cover         text,
+  chapter_slug  text NOT NULL,
+  chapter_title text NOT NULL,
+  read_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, series_slug, chapter_slug)
+);
+
+-- Las listas de la app.
+CREATE TABLE IF NOT EXISTS tags (
+  id         serial PRIMARY KEY,
+  user_id    integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name       text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS tag_series (
+  tag_id       integer NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+  series_slug  text NOT NULL,
+  series_title text NOT NULL,
+  cover        text,
+  added_at     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tag_id, series_slug)
+);
+
+-- Intentos de autenticación para el límite de 15 minutos.
+CREATE TABLE IF NOT EXISTS auth_attempts (
+  key      text PRIMARY KEY,
+  count    integer NOT NULL,
+  reset_at timestamptz NOT NULL
+);
