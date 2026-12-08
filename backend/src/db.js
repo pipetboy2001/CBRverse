@@ -11,6 +11,8 @@ const ignoreMissingTable = (err) => {
 
 // Suma un intento y devuelve cuántos van en la ventana actual.
 async function hitRateLimit(key) {
+  // Los vencidos no se conservan (guardan correo o IP).
+  await sql`DELETE FROM auth_attempts WHERE reset_at < now()`.catch(ignoreMissingTable);
   const rows = await sql`
     INSERT INTO auth_attempts AS a (key, count, reset_at) VALUES (${key}, 1, now() + interval '15 minutes')
     ON CONFLICT (key) DO UPDATE SET

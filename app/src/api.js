@@ -2,6 +2,9 @@ import { isLocal, getLocalChapter, getLocalSeries, setLocalRead } from './localC
 import { searchCatalog, getSeries as scrapeSeries, getChapterImages } from './scraper';
 
 export const BASE_URL = 'https://vigneta.vercel.app';
+// Páginas estáticas del lector web (public/).
+export const PRIVACY_URL = 'https://cbrverse.vercel.app/privacidad.html';
+export const TERMS_URL = 'https://cbrverse.vercel.app/terminos.html';
 
 function authHeaders(token) {
   return token ? { Authorization: `Bearer ${token}` } : {};

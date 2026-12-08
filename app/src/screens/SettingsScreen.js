@@ -1,3 +1,5 @@
+import { Linking, View } from 'react-native';
+import { PRIVACY_URL, TERMS_URL } from '../api';
 import { SettingsPage, RowGroup } from '../settingsUi';
 import { useAuth } from '../AuthContext';
 import { useAccountQuery } from '../queries';
@@ -25,6 +27,13 @@ export default function SettingsScreen({ navigation }) {
           row('Cuenta', account?.email ?? 'Correo, contraseña y sesión', 'person-circle-outline', 'Account'),
           row('Lectura', `${READER_MODES[mode].label} · ${READER_ORIENTATIONS[orientation].label}`, 'book-outline', 'ReadingSettings'),
           row('Apariencia', `${THEME_MODES[theme.mode].label} · ${scheme.name}`, 'color-palette-outline', 'Appearance'),
+        ]}
+      />
+      <View style={{ height: 16 }} />
+      <RowGroup
+        rows={[
+          { label: 'Política de privacidad', icon: 'shield-checkmark-outline', chevron: true, onPress: () => Linking.openURL(PRIVACY_URL) },
+          { label: 'Términos de uso', icon: 'document-text-outline', chevron: true, onPress: () => Linking.openURL(TERMS_URL) },
         ]}
       />
     </SettingsPage>
