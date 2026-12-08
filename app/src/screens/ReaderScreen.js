@@ -275,24 +275,24 @@ export default function ReaderScreen({ route, navigation }) {
 
       {ready && hint && (paged ? (
         <>
-          <View style={[styles.hintZoneV, { left: 0 }]} pointerEvents="none">
-            <Ionicons name="chevron-back" size={20} color="#fff" />
-            <Text style={styles.hintText}>Retroceder</Text>
+          <View style={[styles.hintZoneV, styles.hintZoneBack, { left: 0 }]} pointerEvents="none">
+            <Ionicons name="chevron-back" size={20} color={styles.hintTextBack.color} />
+            <Text style={styles.hintTextBack}>Retroceder</Text>
           </View>
-          <View style={[styles.hintZoneV, { right: 0 }]} pointerEvents="none">
-            <Ionicons name="chevron-forward" size={20} color="#fff" />
-            <Text style={styles.hintText}>Avanzar</Text>
+          <View style={[styles.hintZoneV, styles.hintZoneNext, { right: 0 }]} pointerEvents="none">
+            <Ionicons name="chevron-forward" size={20} color={styles.hintTextNext.color} />
+            <Text style={styles.hintTextNext}>Avanzar</Text>
           </View>
         </>
       ) : (
         <>
-          <View style={[styles.hintZoneH, { top: 0 }]} pointerEvents="none">
-            <Ionicons name="chevron-up" size={20} color="#fff" />
-            <Text style={styles.hintText}>Retroceder</Text>
+          <View style={[styles.hintZoneH, styles.hintZoneBack, { top: 0 }]} pointerEvents="none">
+            <Ionicons name="chevron-up" size={20} color={styles.hintTextBack.color} />
+            <Text style={styles.hintTextBack}>Retroceder</Text>
           </View>
-          <View style={[styles.hintZoneH, { bottom: 0 }]} pointerEvents="none">
-            <Text style={styles.hintText}>Avanzar</Text>
-            <Ionicons name="chevron-down" size={20} color="#fff" />
+          <View style={[styles.hintZoneH, styles.hintZoneNext, { bottom: 0 }]} pointerEvents="none">
+            <Text style={styles.hintTextNext}>Avanzar</Text>
+            <Ionicons name="chevron-down" size={20} color={styles.hintTextNext.color} />
           </View>
         </>
       ))}
@@ -416,7 +416,6 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: '30%',
-    backgroundColor: 'rgba(255,255,255,0.08)',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 4,
@@ -427,12 +426,17 @@ const styles = StyleSheet.create({
     right: 0,
     height: '30%',
     flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.08)',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
   },
-  hintText: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  // Fondo de color opaco (no blanco translúcido): sobre una página de cómic a color,
+  // un texto blanco con poco fondo se pierde. El color también distingue a simple
+  // vista cuál lado avanza y cuál retrocede.
+  hintZoneBack: { backgroundColor: 'rgba(216, 27, 96, 0.55)' },
+  hintZoneNext: { backgroundColor: 'rgba(255, 196, 0, 0.6)' },
+  hintTextBack: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  hintTextNext: { color: '#1a1a1a', fontSize: 13, fontWeight: '700' },
   topBar: {
     position: 'absolute',
     top: 0,
