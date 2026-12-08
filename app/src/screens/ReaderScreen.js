@@ -197,7 +197,9 @@ export default function ReaderScreen({ route, navigation }) {
       data={items}
       horizontal={paged}
       pagingEnabled={paged}
-      scrollEnabled={!zoomed}
+      // En cascada el scroll nativo queda siempre activo: con zoom, ZoomablePage le deja pasar
+      // el arrastre vertical (ver scrollAxis) para no quedar atrapado sin poder bajar.
+      scrollEnabled={paged ? !zoomed : true}
       showsHorizontalScrollIndicator={false}
       initialScrollIndex={Math.min(restoreItem.current, items.length - 1)}
       getItemLayout={(_, i) => {
@@ -234,7 +236,7 @@ export default function ReaderScreen({ route, navigation }) {
       ) : paged ? (
         list
       ) : (
-        <ZoomablePage width={size.width} height={size.height} onTap={toggleControls} onZoomChange={setZoomed}>
+        <ZoomablePage width={size.width} height={size.height} scrollAxis="vertical" onTap={toggleControls} onZoomChange={setZoomed}>
           {list}
         </ZoomablePage>
       )}
