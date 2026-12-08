@@ -9,6 +9,7 @@ import { chapterQuery, useMarkReadMutation } from '../queries';
 import { useAuth, storage } from '../AuthContext';
 import ZoomablePage from '../ZoomablePage';
 import PageTimeline from '../PageTimeline';
+import { loadPage, savePage } from '../readingProgress';
 import { useTheme } from '../theme';
 import {
   READER_MODE_KEY as MODE_KEY,
@@ -40,6 +41,7 @@ export default function ReaderScreen({ route, navigation }) {
   // Chapters are chained: the list holds chapters[index .. index + loadedCount - 1].
   const [loadedCount, setLoadedCount] = useState(1);
   const [current, setCurrent] = useState({ ci: index, page: 0 });
+  const [resumedIndex, setResumedIndex] = useState(null); // la lista espera a saber dónde abrir
 
   const results = useQueries({
     queries: chapters
@@ -54,7 +56,9 @@ export default function ReaderScreen({ route, navigation }) {
     if (!r.data) break;
     const ci = index + k;
     chapterStart[ci] = items.length;
-    r.data.images.forEach((uri, page) => items.push({ type: 'page', uri, ci, page }));
+    r.data.images.forEach((uri, page) =>
+      items.push({ type: 'page', uri, ci, page, last: page === r.data.images.length - 1 })
+    );
     items.push({ type: 'end', ci });
   }
   const pageCount = (ci) => results[ci - index]?.data?.images.length ?? 0;
@@ -72,6 +76,19 @@ export default function ReaderScreen({ route, navigation }) {
     return () => lockOrientation(false); // the rest of the app is portrait-only
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    loadPage(storage, seriesSlug, chapters[index].slug).then((page) => {
+      if (cancelled) return;
+      restoreItem.current = page; // el capítulo inicial empieza en el elemento 0
+      setCurrent({ ci: index, page });
+      setResumedIndex(index);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [index]);
+
   const currentChapter = chapters[current.ci];
   const currentLoaded = current.ci in chapterStart;
   useEffect(() => {
@@ -87,7 +104,6 @@ export default function ReaderScreen({ route, navigation }) {
   }, [currentChapter.slug, currentLoaded]);
 
   const goTo = (newIndex) => {
-    restoreItem.current = 0;
     setZoomed(false);
     setLoadedCount(1);
     setCurrent({ ci: newIndex, page: 0 });
@@ -121,12 +137,15 @@ export default function ReaderScreen({ route, navigation }) {
 
   const onViewableItemsChanged = useRef(({ viewableItems }) => {
     const seen = viewableItems.find((v) => v.item?.type === 'page');
-    if (seen) setCurrent({ ci: seen.item.ci, page: seen.item.page });
+    if (!seen) return;
+    const { ci, page, last } = seen.item;
+    setCurrent({ ci, page });
+    savePage(storage, seriesSlug, chapters[ci].slug, page, last);
   }).current;
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 60 }).current;
 
   const paged = mode === 'paged';
-  const ready = items.length > 0 && size;
+  const ready = items.length > 0 && size && resumedIndex === index;
   const failed = results[0]?.isError;
   const pageW = size?.width;
   const pageH = paged ? size?.height : pageW * 1.5;
