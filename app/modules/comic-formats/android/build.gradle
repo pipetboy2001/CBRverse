@@ -3,8 +3,14 @@ plugins {
   id 'expo-module-gradle-plugin'
 }
 
+version = '1.0.0'
+
 android {
   namespace 'expo.modules.comicformats'
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
 }
 
 repositories {
