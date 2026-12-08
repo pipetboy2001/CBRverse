@@ -32,7 +32,6 @@ export default function ReaderScreen({ route, navigation }) {
   const markedRef = useRef(new Set());
   const listRef = useRef(null);
   const restoreItem = useRef(0);
-  const scrollOffset = useRef(0);
   const [hint, setHint] = useState(true);
   const [size, setSize] = useState(null);
   const [mode, setMode] = useState('vertical');
@@ -215,13 +214,9 @@ export default function ReaderScreen({ route, navigation }) {
 
   const onCascadeTap = (x, y) => {
     setHint(false);
-    if (y < size.height * EDGE) scrollBy(-size.height);
-    else if (y > size.height * (1 - EDGE)) scrollBy(size.height);
+    if (y < size.height * EDGE) turnPage(-1);
+    else if (y > size.height * (1 - EDGE)) turnPage(1);
     else toggleControls();
-  };
-
-  const scrollBy = (delta) => {
-    listRef.current?.scrollToOffset({ offset: Math.max(0, scrollOffset.current + delta), animated: true });
   };
 
   // Modo libro: cada página es su propio ZoomablePage (una sola en pantalla a la vez).
@@ -239,10 +234,6 @@ export default function ReaderScreen({ route, navigation }) {
       scrollEnabled={paged ? !zoomed : true}
       showsHorizontalScrollIndicator={false}
       initialScrollIndex={Math.min(restoreItem.current, items.length - 1)}
-      onScroll={(e) => {
-        scrollOffset.current = e.nativeEvent.contentOffset.y;
-      }}
-      scrollEventThrottle={32}
       getItemLayout={(_, i) => {
         const length = paged ? pageW : pageH;
         return { length, offset: length * i, index: i };
