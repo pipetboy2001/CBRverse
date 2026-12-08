@@ -87,6 +87,14 @@ async function send(method, path, token, body) {
   return data;
 }
 
+export function forgotPassword(email) {
+  return send('POST', '/api/auth/forgot', null, { email });
+}
+
+export function resetPassword(values) {
+  return send('POST', '/api/auth/reset', null, values);
+}
+
 export function getAccount(token) {
   return get('/api/auth/me', token);
 }

@@ -1,4 +1,5 @@
 require('dotenv').config();
+const { randomInt } = require('node:crypto');
 const express = require('express');
 const cors = require('cors');
 const {
@@ -8,6 +9,9 @@ const {
   findUserByEmail,
   findUserById,
   updatePassword,
+  saveResetCode,
+  findResetCode,
+  consumeResetCode,
   deleteUser,
   markRead,
   markUnread,
@@ -22,6 +26,7 @@ const {
   removeSeriesFromTag,
 } = require('./db');
 const { hashPassword, comparePassword, signToken, requireAuth, optionalAuth } = require('./auth');
+const { sendResetCode } = require('./mail');
 
 const app = express();
 // Vercel pone la IP real del cliente en X-Forwarded-For.
@@ -76,6 +81,49 @@ app.post('/api/auth/login', async (req, res) => {
     }
     await clearRateLimit(emailKey(email));
     res.json({ token: signToken(user.id), email: user.email });
+  } catch (err) {
+    fail(res, 500, err);
+  }
+});
+
+// Responde igual exista o no la cuenta.
+// shortcut: el envío tarda más si la cuenta existe (el registro ya lo revela con su 409).
+app.post('/api/auth/forgot', async (req, res) => {
+  const { email } = req.body || {};
+  if (typeof email !== 'string' || !email) return res.status(400).json({ error: 'email required' });
+  try {
+    if (await limited(res, [[`forgot-ip:${req.ip}`, 10], [`forgot:${emailKey(email)}`, 3]])) return;
+    const user = await findUserByEmail(email);
+    if (user) {
+      const code = String(randomInt(1_000_000)).padStart(6, '0');
+      await saveResetCode(user.id, await hashPassword(code));
+      await sendResetCode(user.email, code).catch((err) => console.error(err));
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    fail(res, 500, err);
+  }
+});
+
+app.post('/api/auth/reset', async (req, res) => {
+  const { email, code, newPassword } = req.body || {};
+  if (typeof email !== 'string' || !email || typeof code !== 'string' || !code) {
+    return res.status(400).json({ error: 'email and code required' });
+  }
+  if (!validPassword(newPassword)) {
+    return res.status(400).json({ error: 'new password (min 8 chars) required' });
+  }
+  try {
+    if (await limited(res, [[`reset-ip:${req.ip}`, 30], [`reset:${emailKey(email)}`, 5]])) return;
+    const user = await findUserByEmail(email);
+    const codeHash = user && (await findResetCode(user.id));
+    // Consumir antes de cambiar: dos peticiones simultáneas no usan el mismo código.
+    if (!codeHash || !(await comparePassword(code, codeHash)) || !(await consumeResetCode(user.id, codeHash))) {
+      return res.status(400).json({ error: 'invalid code' });
+    }
+    await updatePassword(user.id, await hashPassword(newPassword));
+    await clearRateLimit(emailKey(email));
+    res.json({ ok: true });
   } catch (err) {
     fail(res, 500, err);
   }

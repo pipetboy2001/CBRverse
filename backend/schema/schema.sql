@@ -42,3 +42,10 @@ CREATE TABLE IF NOT EXISTS auth_attempts (
   count    integer NOT NULL,
   reset_at timestamptz NOT NULL
 );
+
+-- Código de un solo uso para recuperar la contraseña.
+CREATE TABLE IF NOT EXISTS password_resets (
+  user_id    integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  code_hash  text NOT NULL,
+  expires_at timestamptz NOT NULL
+);

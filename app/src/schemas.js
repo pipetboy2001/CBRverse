@@ -16,6 +16,13 @@ export const registerSchema = z
     path: ['confirmPassword'],
   });
 
+export const forgotSchema = loginSchema.pick({ email: true });
+
+export const resetSchema = z.object({
+  code: z.string().trim().length(6, 'El código tiene 6 dígitos'),
+  newPassword: z.string().min(8, 'Mínimo 8 caracteres'),
+});
+
 export const changePasswordSchema = z
   .object({
     password: z.string().min(1, 'Escribe tu contraseña actual'),

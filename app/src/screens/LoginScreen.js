@@ -14,6 +14,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { PRIVACY_URL, TERMS_URL } from '../api';
 import { LogoMark } from '../Logo';
+import ForgotPasswordDialog from '../ForgotPasswordDialog';
 import { useAuth } from '../AuthContext';
 import { loginSchema, registerSchema } from '../schemas';
 import { useThemedStyles, useTheme } from '../theme';
@@ -42,6 +43,7 @@ export default function LoginScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [serverError, setServerError] = useState(null);
+  const [forgotOpen, setForgotOpen] = useState(false);
   const { width } = useWindowDimensions();
   const isWide = width >= 900;
   const busy = loginPending || registerPending;
@@ -166,6 +168,12 @@ export default function LoginScreen() {
               </Text>
             </Pressable>
 
+            {!isRegister && (
+              <Pressable onPress={() => setForgotOpen(true)} accessibilityRole="button">
+                <Text style={[styles.switchText, { marginBottom: 12 }]}>Olvidé mi contraseña</Text>
+              </Pressable>
+            )}
+
             <Pressable onPress={switchMode}>
               <Text style={styles.switchText}>
                 {isRegister ? 'Ya tengo cuenta, entrar' : 'No tengo cuenta, registrarme'}
@@ -174,6 +182,7 @@ export default function LoginScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      <ForgotPasswordDialog visible={forgotOpen} initialEmail={email} onClose={() => setForgotOpen(false)} />
     </View>
   );
 }

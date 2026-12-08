@@ -152,6 +152,14 @@ export function useDeleteAccountMutation(token) {
   return useMutation({ mutationFn: (password) => api.deleteAccount(token, password) });
 }
 
+export function useForgotPasswordMutation() {
+  return useMutation({ mutationFn: api.forgotPassword });
+}
+
+export function useResetPasswordMutation() {
+  return useMutation({ mutationFn: api.resetPassword });
+}
+
 export function useLoginMutation() {
   return useMutation({ mutationFn: ({ email, password }) => api.login(email, password) });
 }

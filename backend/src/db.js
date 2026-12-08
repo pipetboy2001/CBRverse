@@ -49,6 +49,26 @@ async function updatePassword(userId, passwordHash) {
   await sql`UPDATE users SET password_hash = ${passwordHash} WHERE id = ${userId}`;
 }
 
+async function saveResetCode(userId, codeHash) {
+  await sql`
+    INSERT INTO password_resets (user_id, code_hash, expires_at)
+    VALUES (${userId}, ${codeHash}, now() + interval '15 minutes')
+    ON CONFLICT (user_id) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at
+  `;
+}
+
+async function findResetCode(userId) {
+  const rows = await sql`SELECT code_hash FROM password_resets WHERE user_id = ${userId} AND expires_at > now()`;
+  return rows[0]?.code_hash || null;
+}
+
+async function consumeResetCode(userId, codeHash) {
+  const rows = await sql`
+    DELETE FROM password_resets WHERE user_id = ${userId} AND code_hash = ${codeHash} RETURNING user_id
+  `;
+  return rows.length > 0;
+}
+
 // All or nothing, children first, so it doesn't depend on ON DELETE CASCADE.
 async function deleteUser(userId) {
   await sql.transaction([
@@ -166,6 +186,9 @@ module.exports = {
   findUserByEmail,
   findUserById,
   updatePassword,
+  saveResetCode,
+  findResetCode,
+  consumeResetCode,
   deleteUser,
   markRead,
   markUnread,
