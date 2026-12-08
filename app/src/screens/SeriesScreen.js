@@ -2,17 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
-  Image,
   FlatList,
   Pressable,
   StyleSheet,
   ActivityIndicator,
   Modal,
   TextInput,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
+import { useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
+import CoverImage from '../CoverImage';
 import {
   DEFAULT_LIST,
   nextUnread,
@@ -23,9 +25,11 @@ import {
   useToggleTagSeriesMutation,
   useMarkReadMutation,
   useMarkUnreadMutation,
+  useDownloadChapterMutation,
 } from '../queries';
 import { useAuth, storage } from '../AuthContext';
 import { isLocal } from '../localComics';
+import { isChapterDownloaded, deleteDownloadedChapter } from '../downloads';
 import { loadLastChapterSlug } from '../readingProgress';
 import { useThemedStyles, useTheme } from '../theme';
 
@@ -175,8 +179,14 @@ function SeriesHeader({ series, lastChapterSlug, onPressCta, onOpenModal }) {
 
   return (
     <View>
+      {series.offline && (
+        <View style={styles.offlineBanner}>
+          <Ionicons name="cloud-offline-outline" size={14} color={c.textMuted} />
+          <Text style={styles.offlineBannerText}>Sin conexión: mostrando datos guardados</Text>
+        </View>
+      )}
       <View style={styles.topRow}>
-        <Image source={{ uri: series.cover }} style={styles.cover} />
+        <CoverImage uri={series.cover} style={styles.cover} />
         <View style={styles.metaCol}>
           <Text style={styles.title}>{series.title}</Text>
           {meta.map((m) => (
@@ -211,6 +221,60 @@ function SeriesHeader({ series, lastChapterSlug, onPressCta, onOpenModal }) {
         {!isLocal(series.slug) && <BookmarkButton series={series} onOpenModal={onOpenModal} />}
       </View>
     </View>
+  );
+}
+
+// Descarga el capítulo para leerlo sin conexión (no aplica a cómics locales, ya están en el dispositivo).
+function DownloadButton({ series, chapter }) {
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const queryClient = useQueryClient();
+  const [downloaded, setDownloaded] = useState(() => isChapterDownloaded(series.slug, chapter.slug));
+  const downloadMutation = useDownloadChapterMutation();
+
+  if (isLocal(series.slug)) return null;
+
+  const download = () => {
+    downloadMutation.mutate(
+      { series, chapter },
+      {
+        onSuccess: () => setDownloaded(true),
+        onError: () => Alert.alert('No se pudo descargar', 'Revisa tu conexión e intenta de nuevo.'),
+      }
+    );
+  };
+
+  const remove = () => {
+    Alert.alert('Borrar descarga', `¿Borrar "${chapter.title}" descargado?`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Borrar',
+        style: 'destructive',
+        onPress: () => {
+          deleteDownloadedChapter(series.slug, chapter.slug);
+          setDownloaded(false);
+          queryClient.invalidateQueries({ queryKey: ['downloads'] });
+        },
+      },
+    ]);
+  };
+
+  if (downloadMutation.isPending) {
+    return (
+      <View style={styles.checkBtn}>
+        <ActivityIndicator size="small" color={c.primary} />
+      </View>
+    );
+  }
+
+  return (
+    <Pressable hitSlop={10} onPress={downloaded ? remove : download} style={styles.checkBtn}>
+      <Ionicons
+        name={downloaded ? 'checkmark-done-circle' : 'download-outline'}
+        size={22}
+        color={downloaded ? c.primary : c.textMuted}
+      />
+    </Pressable>
   );
 }
 
@@ -298,6 +362,7 @@ export default function SeriesScreen({ route, navigation }) {
                 <Text style={[styles.chapterTitle, isRead && styles.read]}>{item.title}</Text>
                 <Text style={styles.chapterDate}>{item.date}</Text>
               </View>
+              <DownloadButton series={series} chapter={item} />
               <Pressable hitSlop={10} onPress={() => toggleRead(item)} style={styles.checkBtn}>
                 <Ionicons
                   name={isRead ? 'checkmark-circle' : 'checkmark-circle-outline'}
@@ -319,6 +384,14 @@ export default function SeriesScreen({ route, navigation }) {
 const makeStyles = (c) =>
   StyleSheet.create({
   container: { flex: 1, backgroundColor: c.background },
+  offlineBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  offlineBannerText: { color: c.textMuted, fontSize: 12 },
   topRow: { flexDirection: 'row', padding: 16, gap: 14 },
   cover: { width: 110, height: 165, borderRadius: 8, backgroundColor: c.surfaceHigh },
   metaCol: { flex: 1, justifyContent: 'center' },

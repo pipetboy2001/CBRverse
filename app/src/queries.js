@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from './api';
 import { LOCAL_SUPPORTED, deleteLocalSeries, isLocal, listLocal } from './localComics';
+import { listDownloads, deleteDownloadedSeries } from './downloads';
 
 export function useCatalogQuery(q, page, filter, source) {
   return useQuery({
@@ -73,6 +74,29 @@ export function useMarkUnreadMutation(token) {
       queryClient.invalidateQueries({ queryKey: [isLocal(seriesSlug) ? 'local' : 'library'] });
       queryClient.invalidateQueries({ queryKey: ['series', seriesSlug] });
     },
+  });
+}
+
+// El estado de "descargado" vive en el dispositivo (downloads.js), no en la cache de queries;
+// el llamador se encarga de refrescar su propio estado en onSuccess.
+export function useDownloadChapterMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ series, chapter, onProgress }) => api.downloadChapter(series, chapter, onProgress),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['downloads'] }),
+  });
+}
+
+// Para la pantalla de Configuración > Descargas.
+export function useDownloadsQuery() {
+  return useQuery({ queryKey: ['downloads'], queryFn: listDownloads });
+}
+
+export function useDeleteDownloadedSeriesMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteDownloadedSeries,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['downloads'] }),
   });
 }
 

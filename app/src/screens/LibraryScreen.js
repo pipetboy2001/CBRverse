@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { View, Text, Image, FlatList, Pressable, StyleSheet, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, FlatList, Pressable, StyleSheet, ActivityIndicator, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { nextUnread, seriesQuery, useLibraryQuery, useLocalComicsQuery } from '../queries';
 import { useAuth } from '../AuthContext';
+import CoverImage from '../CoverImage';
 import { useThemedStyles, useTheme } from '../theme';
 
 function HistoryRow({ item, navigation }) {
@@ -44,7 +45,7 @@ function HistoryRow({ item, navigation }) {
 
   return (
     <Pressable style={styles.row} onPress={openSeries}>
-      <Image source={{ uri: item.cover }} style={styles.cover} />
+      <CoverImage uri={item.cover} style={styles.cover} />
       <View style={{ flex: 1 }}>
         <Text style={styles.title} numberOfLines={2}>
           {item.title}
