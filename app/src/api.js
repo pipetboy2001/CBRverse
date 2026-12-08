@@ -157,6 +157,17 @@ export function getTagDetail(token, tagId) {
   return get(`/api/tags/${tagId}`, token);
 }
 
+// Todas las series guardadas en cualquiera de tus listas, sin repetir (para Novedades).
+export async function getAllLibrarySeries(token) {
+  const tags = await getTags(token);
+  const details = await Promise.all(
+    tags.filter((t) => Number(t.seriesCount) > 0).map((t) => getTagDetail(token, t.id))
+  );
+  const bySlug = new Map();
+  for (const tag of details) for (const s of tag.series) bySlug.set(s.slug, s);
+  return [...bySlug.values()];
+}
+
 export function createTag(token, name) {
   return send('POST', '/api/tags', token, { name });
 }

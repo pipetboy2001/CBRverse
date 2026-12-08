@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from './api';
 import { LOCAL_SUPPORTED, deleteLocalSeries, isLocal, listLocal } from './localComics';
 import { listDownloads, deleteDownloadedSeries } from './downloads';
+import { checkLibraryUpdates } from './libraryUpdates';
 
 export function useCatalogQuery(q, page, filter, source) {
   return useQuery({
@@ -52,6 +53,17 @@ export function useLibraryQuery(token) {
     queryKey: ['library', token],
     queryFn: () => api.getLibrary(token),
     enabled: !!token,
+  });
+}
+
+// Capítulos nuevos en las series de tus listas desde la última revisión (no automático,
+// se dispara al abrir Novedades o al pedir "pull to refresh" ahí).
+export function useLibraryUpdatesQuery(token) {
+  return useQuery({
+    queryKey: ['libraryUpdates', token],
+    queryFn: () => checkLibraryUpdates(token),
+    enabled: !!token,
+    staleTime: 15 * 60 * 1000,
   });
 }
 
