@@ -20,6 +20,7 @@ import ReadingSettingsScreen from './src/screens/ReadingSettingsScreen';
 import AppearanceScreen from './src/screens/AppearanceScreen';
 import SourcesScreen from './src/screens/SourcesScreen';
 import DownloadsScreen from './src/screens/DownloadsScreen';
+import UpdatesScreen from './src/screens/UpdatesScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -27,6 +28,7 @@ const queryClient = new QueryClient();
 
 const TAB_ICONS = {
   Biblioteca: 'library',
+  Novedades: 'sparkles',
   Historial: 'time',
   Explorar: 'compass',
   Configuracion: 'settings',
@@ -51,6 +53,7 @@ function MainTabs() {
       })}
     >
       <Tab.Screen name="Biblioteca" component={TagsScreen} options={{ title: 'Biblioteca' }} />
+      <Tab.Screen name="Novedades" component={UpdatesScreen} options={{ title: 'Novedades' }} />
       <Tab.Screen name="Historial" component={LibraryScreen} options={{ title: 'Historial' }} />
       <Tab.Screen name="Explorar" component={CatalogScreen} options={{ tabBarLabel: 'Explorar' }} />
       <Tab.Screen name="Configuracion" component={SettingsScreen} options={{ title: 'Configuración' }} />
