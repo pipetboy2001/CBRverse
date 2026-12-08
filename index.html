@@ -4,10 +4,46 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CBRVerse</title>
+    <title>CBRverse: lector de cómics CBR, CBZ y PDF online</title>
+    <meta name="description" content="Lee cómics CBR, CBZ, ZIP, RAR y PDF en tu navegador. Gratis, sin registro y sin subir tus archivos a ningún servidor." />
+    <link rel="canonical" href="https://cbrverse.vercel.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_ES" />
+    <meta property="og:site_name" content="CBRverse" />
+    <meta property="og:url" content="https://cbrverse.vercel.app/" />
+    <meta property="og:title" content="CBRverse: lector de cómics CBR, CBZ y PDF online" />
+    <meta property="og:description" content="Lee tus cómics en el navegador, sin subir tus archivos." />
+    <meta property="og:image" content="https://cbrverse.vercel.app/og.png" />
+    <meta name="twitter:card" content="summary" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "CBRverse",
+        "url": "https://cbrverse.vercel.app/",
+        "description": "Lector de cómics CBR, CBZ, ZIP, RAR y PDF que funciona en el navegador.",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Any",
+        "inLanguage": "es",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- React lo reemplaza al cargar; sirve a buscadores y a quien no ejecuta JavaScript. -->
+      <main style="max-width: 40rem; margin: 0 auto; padding: 2rem; font-family: system-ui, sans-serif">
+        <h1>CBRverse: lector de cómics online</h1>
+        <p>Abre archivos CBR, CBZ, ZIP, RAR y PDF directamente en tu navegador. Tus archivos no se suben a ningún servidor.</p>
+        <ul>
+          <li>Página individual o lectura en cascada</li>
+          <li>Pantalla completa y navegación por teclado</li>
+          <li>Gratis y sin registro</li>
+        </ul>
+        <noscript><p>Activa JavaScript para usar el lector.</p></noscript>
+        <p><a href="/privacidad.html">Privacidad</a> · <a href="/terminos.html">Términos de uso</a></p>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
