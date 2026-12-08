@@ -207,7 +207,7 @@ export default function TagsScreen({ navigation }) {
             local ? (
               <View style={s.emptyBox}>
                 <Ionicons name="folder-open-outline" size={48} color={c.textMuted} />
-                <Text style={s.emptyText}>Agrega tus propios cómics en formato CBZ</Text>
+                <Text style={s.emptyText}>Agrega tus propios cómics en CBZ, CBR o PDF</Text>
                 <Pressable style={s.importBtn} onPress={startImport} accessibilityRole="button">
                   <Text style={s.importText}>Importar cómics</Text>
                 </Pressable>
