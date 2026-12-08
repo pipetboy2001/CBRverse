@@ -90,18 +90,6 @@ export default function ReaderScreen({ route, navigation }) {
   }, [index]);
 
   const currentChapter = chapters[current.ci];
-  const currentLoaded = current.ci in chapterStart;
-  useEffect(() => {
-    if (!currentLoaded || markedRef.current.has(currentChapter.slug)) return;
-    markedRef.current.add(currentChapter.slug);
-    markReadMutation.mutate({
-      seriesSlug,
-      seriesTitle,
-      cover,
-      chapterSlug: currentChapter.slug,
-      chapterTitle: currentChapter.title,
-    });
-  }, [currentChapter.slug, currentLoaded]);
 
   const goTo = (newIndex) => {
     setZoomed(false);
@@ -141,6 +129,19 @@ export default function ReaderScreen({ route, navigation }) {
     const { ci, page, last } = seen.item;
     setCurrent({ ci, page });
     savePage(storage, seriesSlug, chapters[ci].slug, page, last);
+    // Recién al ver la última página se cuenta el capítulo como leído (antes se
+    // marcaba apenas se abría, así que el historial y "continuar" lo saltaban
+    // aunque hubieran quedado hojas sin ver).
+    if (last && !markedRef.current.has(chapters[ci].slug)) {
+      markedRef.current.add(chapters[ci].slug);
+      markReadMutation.mutate({
+        seriesSlug,
+        seriesTitle,
+        cover,
+        chapterSlug: chapters[ci].slug,
+        chapterTitle: chapters[ci].title,
+      });
+    }
   }).current;
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 60 }).current;
 
