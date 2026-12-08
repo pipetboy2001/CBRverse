@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, FlatList, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, FlatList, Image, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -32,6 +32,7 @@ export default function ReaderScreen({ route, navigation }) {
   const markedRef = useRef(new Set());
   const listRef = useRef(null);
   const restoreItem = useRef(0);
+  const [hint, setHint] = useState(true);
   const [size, setSize] = useState(null);
   const [mode, setMode] = useState('vertical');
   const [landscape, setLandscape] = useState(false);
@@ -90,18 +91,14 @@ export default function ReaderScreen({ route, navigation }) {
   }, [index]);
 
   const currentChapter = chapters[current.ci];
-  const currentLoaded = current.ci in chapterStart;
+
+  // El cartel de "tocá para avanzar/retroceder" aparece al abrir y cada vez que
+  // cambia de modo, porque las zonas tocables son distintas en libro y cascada.
   useEffect(() => {
-    if (!currentLoaded || markedRef.current.has(currentChapter.slug)) return;
-    markedRef.current.add(currentChapter.slug);
-    markReadMutation.mutate({
-      seriesSlug,
-      seriesTitle,
-      cover,
-      chapterSlug: currentChapter.slug,
-      chapterTitle: currentChapter.title,
-    });
-  }, [currentChapter.slug, currentLoaded]);
+    setHint(true);
+    const t = setTimeout(() => setHint(false), 2500);
+    return () => clearTimeout(t);
+  }, [mode]);
 
   const goTo = (newIndex) => {
     setZoomed(false);
@@ -141,6 +138,19 @@ export default function ReaderScreen({ route, navigation }) {
     const { ci, page, last } = seen.item;
     setCurrent({ ci, page });
     savePage(storage, seriesSlug, chapters[ci].slug, page, last);
+    // Recién al ver la última página se cuenta el capítulo como leído (antes se
+    // marcaba apenas se abría, así que el historial y "continuar" lo saltaban
+    // aunque hubieran quedado hojas sin ver).
+    if (last && !markedRef.current.has(chapters[ci].slug)) {
+      markedRef.current.add(chapters[ci].slug);
+      markReadMutation.mutate({
+        seriesSlug,
+        seriesTitle,
+        cover,
+        chapterSlug: chapters[ci].slug,
+        chapterTitle: chapters[ci].title,
+      });
+    }
   }).current;
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 60 }).current;
 
@@ -184,6 +194,70 @@ export default function ReaderScreen({ route, navigation }) {
     );
   };
 
+  const toggleControls = () => setControlsVisible((v) => !v);
+
+  // Las zonas de los costados (libro) o arriba/abajo (cascada) avanzan o retroceden;
+  // el centro solo muestra/oculta los controles. EDGE es la fracción de cada lado.
+  const EDGE = 0.3;
+
+  const onPageTap = (x) => {
+    setHint(false);
+    if (x < pageW * EDGE) turnPage(-1);
+    else if (x > pageW * (1 - EDGE)) turnPage(1);
+    else toggleControls();
+  };
+
+  const turnPage = (dir) => {
+    const idx = Math.min(Math.max(currentItem() + dir, 0), items.length - 1);
+    listRef.current?.scrollToIndex({ index: idx, animated: true });
+  };
+
+  const onCascadeTap = (x, y) => {
+    setHint(false);
+    if (y < size.height * EDGE) turnPage(-1);
+    else if (y > size.height * (1 - EDGE)) turnPage(1);
+    else toggleControls();
+  };
+
+  // Modo libro: cada página es su propio ZoomablePage (una sola en pantalla a la vez).
+  // Modo cascada: las imágenes van sueltas y es la lista entera la que se envuelve en
+  // un ZoomablePage más abajo, para que el pellizco agrande todas las páginas juntas.
+  const list = (
+    <FlatList
+      key={`${mode}-${index}-${pageW}`}
+      ref={listRef}
+      data={items}
+      horizontal={paged}
+      pagingEnabled={paged}
+      // En cascada el scroll nativo queda siempre activo: con zoom, ZoomablePage le deja pasar
+      // el arrastre vertical (ver scrollAxis) para no quedar atrapado sin poder bajar.
+      scrollEnabled={paged ? !zoomed : true}
+      showsHorizontalScrollIndicator={false}
+      initialScrollIndex={Math.min(restoreItem.current, items.length - 1)}
+      getItemLayout={(_, i) => {
+        const length = paged ? pageW : pageH;
+        return { length, offset: length * i, index: i };
+      }}
+      keyExtractor={(item) => `${item.ci}-${item.type}-${item.page ?? ''}`}
+      onViewableItemsChanged={onViewableItemsChanged}
+      viewabilityConfig={viewabilityConfig}
+      onEndReached={loadNext}
+      onEndReachedThreshold={3}
+      windowSize={5}
+      renderItem={({ item }) =>
+        item.type === 'end' ? (
+          renderEndCard(item.ci)
+        ) : paged ? (
+          <ZoomablePage width={pageW} height={pageH} insetX={insetX} insetY={insetY} onTap={onPageTap} onZoomChange={setZoomed}>
+            <Image source={{ uri: item.uri }} resizeMode="contain" style={{ width: '100%', height: '100%' }} />
+          </ZoomablePage>
+        ) : (
+          <Image source={{ uri: item.uri }} resizeMode="contain" style={{ width: pageW, height: pageH }} />
+        )
+      }
+    />
+  );
+
   return (
     <View style={styles.container} onLayout={(e) => setSize(e.nativeEvent.layout)}>
       <StatusBar style="light" hidden={!controlsVisible} />
@@ -191,43 +265,37 @@ export default function ReaderScreen({ route, navigation }) {
         <Text style={styles.error}>No se pudo cargar el número.</Text>
       ) : !ready ? (
         <ActivityIndicator style={{ flex: 1 }} color="#fff" />
+      ) : paged ? (
+        list
       ) : (
-        <FlatList
-          key={`${mode}-${index}-${pageW}`}
-          ref={listRef}
-          data={items}
-          horizontal={paged}
-          pagingEnabled={paged}
-          scrollEnabled={!zoomed}
-          showsHorizontalScrollIndicator={false}
-          initialScrollIndex={Math.min(restoreItem.current, items.length - 1)}
-          getItemLayout={(_, i) => {
-            const length = paged ? pageW : pageH;
-            return { length, offset: length * i, index: i };
-          }}
-          keyExtractor={(item) => `${item.ci}-${item.type}-${item.page ?? ''}`}
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={viewabilityConfig}
-          onEndReached={loadNext}
-          onEndReachedThreshold={3}
-          windowSize={5}
-          renderItem={({ item }) =>
-            item.type === 'end' ? (
-              renderEndCard(item.ci)
-            ) : (
-              <ZoomablePage
-                uri={item.uri}
-                width={pageW}
-                height={pageH}
-                insetX={insetX}
-                insetY={insetY}
-                onTap={() => setControlsVisible((v) => !v)}
-                onZoomChange={setZoomed}
-              />
-            )
-          }
-        />
+        <ZoomablePage width={size.width} height={size.height} scrollAxis="vertical" onTap={onCascadeTap} onZoomChange={setZoomed}>
+          {list}
+        </ZoomablePage>
       )}
+
+      {ready && hint && (paged ? (
+        <>
+          <View style={[styles.hintZoneV, styles.hintZoneBack, { left: 0 }]} pointerEvents="none">
+            <Ionicons name="chevron-back" size={20} color={styles.hintTextBack.color} />
+            <Text style={styles.hintTextBack}>Retroceder</Text>
+          </View>
+          <View style={[styles.hintZoneV, styles.hintZoneNext, { right: 0 }]} pointerEvents="none">
+            <Ionicons name="chevron-forward" size={20} color={styles.hintTextNext.color} />
+            <Text style={styles.hintTextNext}>Avanzar</Text>
+          </View>
+        </>
+      ) : (
+        <>
+          <View style={[styles.hintZoneH, styles.hintZoneBack, { top: 0 }]} pointerEvents="none">
+            <Ionicons name="chevron-up" size={20} color={styles.hintTextBack.color} />
+            <Text style={styles.hintTextBack}>Retroceder</Text>
+          </View>
+          <View style={[styles.hintZoneH, styles.hintZoneNext, { bottom: 0 }]} pointerEvents="none">
+            <Text style={styles.hintTextNext}>Avanzar</Text>
+            <Ionicons name="chevron-down" size={20} color={styles.hintTextNext.color} />
+          </View>
+        </>
+      ))}
 
       {controlsVisible && (
         <>
@@ -343,6 +411,32 @@ const styles = StyleSheet.create({
   endTitle: { color: '#fff', fontSize: 22, fontWeight: '700', textAlign: 'center' },
   endDivider: { width: 48, height: 2, marginVertical: 24 },
   endHint: { color: '#777', fontSize: 13, marginTop: 20 },
+  hintZoneV: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: '30%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 4,
+  },
+  hintZoneH: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: '30%',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+  },
+  // Fondo de color opaco (no blanco translúcido): sobre una página de cómic a color,
+  // un texto blanco con poco fondo se pierde. El color también distingue a simple
+  // vista cuál lado avanza y cuál retrocede.
+  hintZoneBack: { backgroundColor: 'rgba(216, 27, 96, 0.55)' },
+  hintZoneNext: { backgroundColor: 'rgba(255, 196, 0, 0.6)' },
+  hintTextBack: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  hintTextNext: { color: '#1a1a1a', fontSize: 13, fontWeight: '700' },
   topBar: {
     position: 'absolute',
     top: 0,
