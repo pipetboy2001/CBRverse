@@ -6,6 +6,7 @@ import {
   getSeries as scrapeSeriesMegabanana,
   getChapterImages as getChapterImagesMegabanana,
 } from './scraperMegabanana';
+import { getCachedSeries, getDownloadedChapter, downloadChapter as saveDownloadedChapter } from './downloads';
 
 const isMegabanana = (slug) => !!slug?.startsWith(MEGABANANA_PREFIX);
 
@@ -53,18 +54,37 @@ export function getCatalog(q, page, filter, source) {
 
 export async function getSeries(slug, token) {
   if (isLocal(slug)) return getLocalSeries(slug);
-  const scrape = isMegabanana(slug) ? scrapeSeriesMegabanana(slug) : scrapeSeries(slug);
-  const [series, status] = await Promise.all([
-    scrape,
-    get(`/api/read-status/${encodeURIComponent(slug)}`, token),
-  ]);
-  return { ...series, readSlugs: status.readSlugs };
+  try {
+    const scrape = isMegabanana(slug) ? scrapeSeriesMegabanana(slug) : scrapeSeries(slug);
+    const [series, status] = await Promise.all([
+      scrape,
+      get(`/api/read-status/${encodeURIComponent(slug)}`, token),
+    ]);
+    return { ...series, readSlugs: status.readSlugs };
+  } catch (err) {
+    // Sin internet (u otra falla): si hay capítulos descargados, se abre con esos datos.
+    const cached = getCachedSeries(slug);
+    if (!cached) throw err;
+    return { ...cached, readSlugs: [], offline: true };
+  }
 }
 
 export function getChapter(seriesSlug, chapterSlug) {
+  const downloaded = getDownloadedChapter(seriesSlug, chapterSlug);
+  if (downloaded) return downloaded;
   if (isLocal(seriesSlug)) return getLocalChapter(seriesSlug, chapterSlug);
   if (isMegabanana(seriesSlug)) return getChapterImagesMegabanana(seriesSlug, chapterSlug);
   return getChapterImages(seriesSlug, chapterSlug);
+}
+
+// series: lo que devuelve getSeries (con readSlugs, que acá no hace falta). chapter: { slug, title }.
+export async function downloadChapter(series, chapter, onProgress) {
+  const { readSlugs, ...meta } = series;
+  // Las imágenes para descargar siempre vienen de la fuente, nunca de una descarga previa.
+  const { images } = isMegabanana(series.slug)
+    ? await getChapterImagesMegabanana(series.slug, chapter.slug)
+    : await getChapterImages(series.slug, chapter.slug);
+  return saveDownloadedChapter(series.slug, meta, chapter, images, onProgress);
 }
 
 export function getLibrary(token) {

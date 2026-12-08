@@ -4,7 +4,6 @@ import {
   Text,
   TextInput,
   FlatList,
-  Image,
   Modal,
   Pressable,
   StyleSheet,
@@ -15,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useCatalogQuery } from '../queries';
 import Chips from '../Chips';
+import CoverImage from '../CoverImage';
 import { SOURCES, useSources } from '../sources';
 import { useThemedStyles, useTheme } from '../theme';
 
@@ -197,7 +197,7 @@ export default function CatalogScreen({ navigation }) {
               style={[styles.card, { width: tileWidth }]}
               onPress={() => navigation.navigate('Series', { slug: item.slug, title: item.title })}
             >
-              <Image source={{ uri: item.cover }} style={styles.cover} resizeMode="cover" />
+              <CoverImage uri={item.cover} style={styles.cover} resizeMode="cover" />
               <Text style={styles.title} numberOfLines={2}>
                 {item.title}
               </Text>

@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
-  Image,
   FlatList,
   Pressable,
   StyleSheet,
@@ -14,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Chips from '../Chips';
 import Dialog from '../Dialog';
+import CoverImage from '../CoverImage';
 import { useAuth } from '../AuthContext';
 import { LOCAL_SUPPORTED } from '../localComics';
 import useImportComics from '../useImportComics';
@@ -227,7 +227,7 @@ export default function TagsScreen({ navigation }) {
               onLongPress={() => setEditing(true)}
               disabled={editing}
             >
-              <Image source={{ uri: item.cover }} style={s.cover} />
+              <CoverImage uri={item.cover} style={s.cover} />
               <Text style={s.title} numberOfLines={2}>
                 {item.title}
               </Text>
