@@ -29,6 +29,12 @@ function attr(el, name) {
   return el ? el.getAttribute(name) : null;
 }
 
+// Las paginas de capitulo vienen con src http:// (las portadas no); Android bloquea
+// ese trafico sin cifrar por defecto y la imagen queda en negro.
+function toHttps(url) {
+  return url ? url.replace(/^http:/, 'https:') : url;
+}
+
 function parseCatalogPage(html) {
   const root = parse(html);
   const items = [];
@@ -41,7 +47,7 @@ function parseCatalogPage(html) {
     if (!title || !seriesUrl) return;
     const img = el.querySelector('img');
     const cover = attr(img, 'data-src') || attr(img, 'src');
-    items.push({ slug: slugFromUrl(seriesUrl), title, cover: cover ? cover.trim() : null });
+    items.push({ slug: slugFromUrl(seriesUrl), title, cover: cover ? toHttps(cover.trim()) : null });
   });
   const hasNext =
     root.querySelectorAll('.wp-pagenavi a').length > 0 || root.querySelectorAll('nav.navigation a').length > 0;
@@ -76,7 +82,7 @@ export async function getSeries(slug) {
   const root = parse(html);
   const title = text(root.querySelector('.post-title h1')) || text(root.querySelector('title'));
   const coverImg = root.querySelector('.summary_image img');
-  const cover = attr(coverImg, 'data-src') || attr(coverImg, 'src') || null;
+  const cover = toHttps(attr(coverImg, 'data-src') || attr(coverImg, 'src') || null);
   const description = text(root.querySelector('.summary__content')) || null;
   const meta = parseMeta(root);
   const authors = meta['Autores'] || null;
@@ -107,7 +113,7 @@ export async function getChapterImages(seriesSlug, chapterSlug) {
   const images = [];
   root.querySelectorAll('img.wp-manga-chapter-img').forEach((el) => {
     const src = attr(el, 'data-src') || attr(el, 'src');
-    if (src) images.push(src.trim());
+    if (src) images.push(toHttps(src.trim()));
   });
   const crumbs = root.querySelectorAll('.c-breadcrumb .breadcrumb li');
   const title = text(crumbs[crumbs.length - 1]) || chapterSlug;
