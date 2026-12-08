@@ -10,8 +10,10 @@ const distance = ([a, b]) => Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
 
 // Pinch / double-tap zoom with drag-to-pan, built on PanResponder so it runs in Expo Go without extra deps.
 // shortcut: zooms around the page center, not the pinch focal point; upgrade to react-native-gesture-handler if that matters.
-// insetX/insetY: margin kept free on both sides, so the page stays centered.
-export default function ZoomablePage({ uri, width, height, insetX = 0, insetY = 0, onTap, onZoomChange }) {
+// insetX/insetY: margin kept free on both sides, so the content stays centered.
+// children: lo que se escala - una sola página en modo libro, o toda la lista en modo cascada
+// (así el pellizco agranda todas las páginas visibles juntas en vez de una sola).
+export default function ZoomablePage({ children, width, height, insetX = 0, insetY = 0, onTap, onZoomChange }) {
   const scale = useRef(new Animated.Value(1)).current;
   const tx = useRef(new Animated.Value(0)).current;
   const ty = useRef(new Animated.Value(0)).current;
@@ -97,9 +99,7 @@ export default function ZoomablePage({ uri, width, height, insetX = 0, insetY = 
 
   return (
     <View style={{ width, height, overflow: 'hidden' }} {...responder.panHandlers}>
-      <Animated.Image
-        source={{ uri }}
-        resizeMode="contain"
+      <Animated.View
         style={{
           width: width - insetX * 2,
           height: height - insetY * 2,
@@ -107,7 +107,9 @@ export default function ZoomablePage({ uri, width, height, insetX = 0, insetY = 
           marginVertical: insetY,
           transform: [{ translateX: tx }, { translateY: ty }, { scale }],
         }}
-      />
+      >
+        {children}
+      </Animated.View>
     </View>
   );
 }

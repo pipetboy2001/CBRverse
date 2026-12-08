@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, FlatList, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, FlatList, Image, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -185,6 +185,45 @@ export default function ReaderScreen({ route, navigation }) {
     );
   };
 
+  const toggleControls = () => setControlsVisible((v) => !v);
+
+  // Modo libro: cada página es su propio ZoomablePage (una sola en pantalla a la vez).
+  // Modo cascada: las imágenes van sueltas y es la lista entera la que se envuelve en
+  // un ZoomablePage más abajo, para que el pellizco agrande todas las páginas juntas.
+  const list = (
+    <FlatList
+      key={`${mode}-${index}-${pageW}`}
+      ref={listRef}
+      data={items}
+      horizontal={paged}
+      pagingEnabled={paged}
+      scrollEnabled={!zoomed}
+      showsHorizontalScrollIndicator={false}
+      initialScrollIndex={Math.min(restoreItem.current, items.length - 1)}
+      getItemLayout={(_, i) => {
+        const length = paged ? pageW : pageH;
+        return { length, offset: length * i, index: i };
+      }}
+      keyExtractor={(item) => `${item.ci}-${item.type}-${item.page ?? ''}`}
+      onViewableItemsChanged={onViewableItemsChanged}
+      viewabilityConfig={viewabilityConfig}
+      onEndReached={loadNext}
+      onEndReachedThreshold={3}
+      windowSize={5}
+      renderItem={({ item }) =>
+        item.type === 'end' ? (
+          renderEndCard(item.ci)
+        ) : paged ? (
+          <ZoomablePage width={pageW} height={pageH} insetX={insetX} insetY={insetY} onTap={toggleControls} onZoomChange={setZoomed}>
+            <Image source={{ uri: item.uri }} resizeMode="contain" style={{ width: '100%', height: '100%' }} />
+          </ZoomablePage>
+        ) : (
+          <Image source={{ uri: item.uri }} resizeMode="contain" style={{ width: pageW, height: pageH }} />
+        )
+      }
+    />
+  );
+
   return (
     <View style={styles.container} onLayout={(e) => setSize(e.nativeEvent.layout)}>
       <StatusBar style="light" hidden={!controlsVisible} />
@@ -192,42 +231,12 @@ export default function ReaderScreen({ route, navigation }) {
         <Text style={styles.error}>No se pudo cargar el número.</Text>
       ) : !ready ? (
         <ActivityIndicator style={{ flex: 1 }} color="#fff" />
+      ) : paged ? (
+        list
       ) : (
-        <FlatList
-          key={`${mode}-${index}-${pageW}`}
-          ref={listRef}
-          data={items}
-          horizontal={paged}
-          pagingEnabled={paged}
-          scrollEnabled={!zoomed}
-          showsHorizontalScrollIndicator={false}
-          initialScrollIndex={Math.min(restoreItem.current, items.length - 1)}
-          getItemLayout={(_, i) => {
-            const length = paged ? pageW : pageH;
-            return { length, offset: length * i, index: i };
-          }}
-          keyExtractor={(item) => `${item.ci}-${item.type}-${item.page ?? ''}`}
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={viewabilityConfig}
-          onEndReached={loadNext}
-          onEndReachedThreshold={3}
-          windowSize={5}
-          renderItem={({ item }) =>
-            item.type === 'end' ? (
-              renderEndCard(item.ci)
-            ) : (
-              <ZoomablePage
-                uri={item.uri}
-                width={pageW}
-                height={pageH}
-                insetX={insetX}
-                insetY={insetY}
-                onTap={() => setControlsVisible((v) => !v)}
-                onZoomChange={setZoomed}
-              />
-            )
-          }
-        />
+        <ZoomablePage width={size.width} height={size.height} onTap={toggleControls} onZoomChange={setZoomed}>
+          {list}
+        </ZoomablePage>
       )}
 
       {controlsVisible && (
