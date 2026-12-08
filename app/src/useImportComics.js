@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
+import Dialog from './Dialog';
 import { importComics, pickComics } from './localComics';
 import { useThemedStyles, useTheme } from './theme';
 
@@ -11,15 +12,27 @@ export default function useImportComics() {
   const queryClient = useQueryClient();
   const [state, setState] = useState(null);
   const cancelled = useRef(false);
+  const [asking, setAsking] = useState(null); // { name, wrong, resolve }
+  const [password, setPassword] = useState('');
+
+  const askPassword = (name, wrong) =>
+    new Promise((resolve) => {
+      setPassword('');
+      setAsking({ name, wrong, resolve });
+    });
+  const answer = (value) => {
+    asking.resolve(value);
+    setAsking(null);
+  };
 
   const run = async (source) => {
     try {
       const picked = await pickComics(source);
       if (!picked) return;
-      if (!picked.files.length) return Alert.alert('Carpeta sin cómics', 'No encontramos archivos CBZ en esa carpeta.');
+      if (!picked.files.length) return Alert.alert('Carpeta sin cómics', 'No encontramos archivos CBZ, CBR o PDF en esa carpeta.');
       cancelled.current = false;
       setState({ current: 1, total: picked.files.length, title: '' });
-      const { added, repeated, failed } = await importComics(picked, setState, () => cancelled.current);
+      const { added, repeated, failed } = await importComics(picked, setState, () => cancelled.current, askPassword);
       const notes = [
         repeated > 0 && `${plural(repeated, 'ya estaba importado', 'ya estaban importados')}.`,
         ...failed.slice(0, 4),
@@ -37,13 +50,39 @@ export default function useImportComics() {
   };
 
   const start = () =>
-    Alert.alert('Importar cómics', 'Elige archivos CBZ, o una carpeta para agregarla como una serie.', [
+    Alert.alert('Importar cómics', 'Elige archivos CBZ, CBR o PDF, o una carpeta para agregarla como una serie.', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Carpeta', onPress: () => run('folder') },
       { text: 'Archivos', onPress: () => run('files') },
     ]);
 
-  return { start, progress: state && <ImportProgress {...state} onCancel={() => (cancelled.current = true)} /> };
+  const progress = asking ? (
+    <Dialog
+      visible
+      title="Archivo con contraseña"
+      message={asking.name}
+      fields={[
+        {
+          key: 'password',
+          label: 'Contraseña',
+          secureTextEntry: true,
+          autoCapitalize: 'none',
+          autoCorrect: false,
+          value: password,
+          onChangeText: setPassword,
+        },
+      ]}
+      error={asking.wrong ? 'La contraseña no es correcta.' : null}
+      confirmLabel="Abrir"
+      disabled={!password}
+      onConfirm={() => answer(password)}
+      onClose={() => answer(null)}
+    />
+  ) : (
+    state && <ImportProgress {...state} onCancel={() => (cancelled.current = true)} />
+  );
+
+  return { start, progress };
 }
 
 function ImportProgress({ current, total, title, onCancel }) {

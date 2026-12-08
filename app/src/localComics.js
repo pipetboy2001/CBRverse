@@ -2,7 +2,9 @@
 // screen and the history treat them like catalog ones. Nothing about them is sent to the backend.
 import { Platform } from 'react-native';
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
-import { byName, ComicError, listPages, parseFileName, readPage } from './cbz';
+import { byName, listPages, parseFileName, readPage } from './cbz';
+import ComicFormats from '../modules/comic-formats';
+import { withPassword } from './passwordRetry';
 
 export const LOCAL_SUPPORTED = Platform.OS !== 'web';
 const PREFIX = 'local:';
@@ -117,9 +119,25 @@ async function unpack(file, id, isCancelled) {
   }
 }
 
+// ZIP normal en JS; RAR, PDF y ZIP con contraseña pasan al módulo nativo.
+async function extractPages(file, id, isCancelled, askPassword) {
+  try {
+    return await unpack(file, id, isCancelled);
+  } catch (e) {
+    if (!ComicFormats || !['rar', 'encrypted', 'format'].includes(e.code)) throw e;
+  }
+  // shortcut: la extracción nativa no se puede cancelar a la mitad de un archivo.
+  const pages = await withPassword((password) => {
+    deleteDir(id); // restos de un intento anterior
+    return ComicFormats.extract(file.uri, new Directory(root(), id).uri, password);
+  }, askPassword);
+  return isCancelled() ? null : pages;
+}
+
 const FAILURES = {
-  rar: 'es un CBR comprimido con RAR, que todavía no podemos abrir. Conviértelo a CBZ.',
-  format: 'no es un archivo CBZ válido.',
+  password: 'está protegido con contraseña.',
+  rar: 'es un CBR comprimido con RAR, que no podemos abrir en este dispositivo. Conviértelo a CBZ.',
+  format: 'no es un cómic que podamos abrir.',
   encrypted: 'está protegido con contraseña.',
   empty: 'no contiene imágenes.',
   damaged: 'está dañado o incompleto.',
@@ -134,7 +152,7 @@ export async function pickComics(source) {
     } catch {
       return null; // this picker rejects on cancel
     }
-    const files = folder.list().filter((f) => f instanceof File && /\.(cbz|cbr|zip)$/i.test(f.name));
+    const files = folder.list().filter((f) => f instanceof File && /\.(cbz|cbr|zip|rar|pdf)$/i.test(f.name));
     return { files, seriesTitle: folder.name };
   }
   // Any type: Android doesn't agree on a MIME type for CBZ, so the contents decide.
@@ -143,7 +161,7 @@ export async function pickComics(source) {
 }
 
 // A folder becomes one series; loose files are grouped by the series in their names.
-export async function importComics({ files, seriesTitle }, onProgress, isCancelled) {
+export async function importComics({ files, seriesTitle }, onProgress, isCancelled, askPassword) {
   const result = { added: 0, repeated: 0, failed: [] };
   deleteLeftovers();
   const sorted = [...files].sort((a, b) => byName(a.name, b.name));
@@ -160,9 +178,9 @@ export async function importComics({ files, seriesTitle }, onProgress, isCancell
     const id = newId();
     let pages = null;
     try {
-      pages = await unpack(file, id, isCancelled);
+      pages = await extractPages(file, id, isCancelled, (wrong) => askPassword(file.name, wrong));
     } catch (e) {
-      const reason = e instanceof ComicError ? FAILURES[e.code] : 'no se pudo copiar. Revisa el espacio disponible.';
+      const reason = FAILURES[e.code] ?? 'no se pudo copiar. Revisa el espacio disponible.';
       result.failed.push(`${file.name} ${reason}`);
     }
     if (!pages) {
