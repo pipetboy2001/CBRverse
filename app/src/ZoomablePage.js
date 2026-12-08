@@ -47,8 +47,13 @@ export default function ZoomablePage({ children, width, height, insetX = 0, inse
     g.onZoomChange?.(s > 1 || g.pinchDist > 0);
   };
 
-  // x/y: posición del toque relativa a este contenedor, para que quien use onTap
-  // pueda distinguir zonas (ej. costados para pasar de página).
+  // x/y: posición del toque relativa a este contenedor (pageX/pageY, no
+  // locationX/locationY: en Android ese queda relativo a la vista nativa más
+  // profunda tocada -p.ej. una imagen más alta que la pantalla- y no a este
+  // contenedor, asi que da casi siempre un valor chico sin importar donde se
+  // toque. ZoomablePage asume que ocupa toda la pantalla (cascada) o que es la
+  // única página visible en su eje (libro con paging), asi que pageX/pageY ya
+  // equivale a la posición dentro de este contenedor.
   const handleTap = (x, y) => {
     const now = Date.now();
     if (now - g.lastTap < DOUBLE_TAP_MS) {
@@ -103,7 +108,7 @@ export default function ZoomablePage({ children, width, height, insetX = 0, inse
       },
       onPanResponderRelease: (e) => {
         g.pinchDist = 0;
-        if (!g.moved) handleTap(e.nativeEvent.locationX, e.nativeEvent.locationY);
+        if (!g.moved) handleTap(e.nativeEvent.pageX, e.nativeEvent.pageY);
         else apply(g.scale < 1.05 ? 1 : g.scale, g.x, g.y, g.scale < 1.05);
       },
       onPanResponderTerminate: () => {
