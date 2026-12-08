@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import {
   TextInput,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   DEFAULT_LIST,
@@ -23,8 +24,9 @@ import {
   useMarkReadMutation,
   useMarkUnreadMutation,
 } from '../queries';
-import { useAuth } from '../AuthContext';
+import { useAuth, storage } from '../AuthContext';
 import { isLocal } from '../localComics';
+import { loadLastChapterSlug } from '../readingProgress';
 import { useThemedStyles, useTheme } from '../theme';
 
 function AddToListModal({ visible, onClose, series }) {
@@ -145,7 +147,7 @@ const STATUS = {
 };
 const spaced = (names) => names.replace(/\s*,\s*/g, ', ');
 
-function SeriesHeader({ series, onPressCta, onOpenModal }) {
+function SeriesHeader({ series, lastChapterSlug, onPressCta, onOpenModal }) {
   const [expanded, setExpanded] = useState(false);
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -155,11 +157,18 @@ function SeriesHeader({ series, onPressCta, onOpenModal }) {
     series.genres && { label: 'Editorial', value: spaced(series.genres) }, // the site files publishers under "genre"
   ].filter(Boolean);
 
-  const nextIndex = nextUnread(series);
+  // El último capítulo abierto (aunque no esté terminado) pisa el cálculo por
+  // leídos: si no, "Continuar" te manda al primer capítulo sin terminar de la
+  // serie en vez de a donde realmente te quedaste.
+  const readSet = new Set(series.readSlugs);
+  const lastIndex = lastChapterSlug ? series.chapters.findIndex((ch) => ch.slug === lastChapterSlug) : -1;
+  const resumingLast = lastIndex !== -1 && !readSet.has(series.chapters[lastIndex].slug);
+  const nextIndex = resumingLast ? lastIndex : nextUnread(series);
   const allRead = nextIndex === -1;
+  const hasStarted = resumingLast || series.readSlugs.length > 0;
   const ctaLabel = allRead
     ? 'Releer desde el inicio'
-    : nextIndex === 0 && !series.readSlugs.length
+    : !hasStarted
       ? 'Empezar a leer'
       : `Continuar (#${nextIndex + 1} de ${series.chapters.length})`;
   const ctaIndex = allRead ? 0 : nextIndex;
@@ -212,6 +221,7 @@ export default function SeriesScreen({ route, navigation }) {
   const markRead = useMarkReadMutation(token);
   const markUnread = useMarkUnreadMutation(token);
   const [modalVisible, setModalVisible] = useState(false);
+  const [lastChapterSlug, setLastChapterSlug] = useState(null);
   const insets = useSafeAreaInsets();
   const headerShownRef = useRef(false);
   const { colors: c } = useTheme();
@@ -221,10 +231,18 @@ export default function SeriesScreen({ route, navigation }) {
     navigation.setOptions({ title: '' });
   }, []);
 
+  // Re-read on focus: comes back updated after reading a chapter (or part of one).
+  useFocusEffect(
+    useCallback(() => {
+      loadLastChapterSlug(storage, slug).then(setLastChapterSlug);
+    }, [slug])
+  );
+
   if (isLoading || !series) return <ActivityIndicator style={{ flex: 1 }} color={c.text} />;
 
   const readSet = new Set(series.readSlugs);
 
+  // El Reader guarda cuál es el último capítulo abierto (terminado o no); acá solo se lee.
   const openChapter = (index) =>
     navigation.navigate('Reader', {
       seriesSlug: series.slug,
@@ -267,6 +285,7 @@ export default function SeriesScreen({ route, navigation }) {
         ListHeaderComponent={
           <SeriesHeader
             series={series}
+            lastChapterSlug={lastChapterSlug}
             onPressCta={openChapter}
             onOpenModal={() => setModalVisible(true)}
           />

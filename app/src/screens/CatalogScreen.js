@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
   TextInput,
   FlatList,
   Image,
+  Modal,
   Pressable,
   StyleSheet,
   ActivityIndicator,
@@ -14,34 +15,117 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useCatalogQuery } from '../queries';
 import Chips from '../Chips';
+import { SOURCES, useSources } from '../sources';
 import { useThemedStyles, useTheme } from '../theme';
 
-// Keys are the site's own search parameters.
-const FILTERS = [
-  { key: '', label: 'Todos' },
-  { key: 'genre[]=marvel-comics', label: 'Marvel' },
-  { key: 'genre[]=dc-comics', label: 'DC' },
-  { key: 'genre[]=image-comics', label: 'Image' },
-  { key: 'genre[]=dark-horse', label: 'Dark Horse' },
-  { key: 'genre[]=indies', label: 'Indies' },
-  { key: 'status[]=on-going', label: 'En emisión' },
-];
+// Keys are each site's own search parameters, so they differ per source.
+const FILTERS_BY_SOURCE = {
+  marmota: [
+    { key: '', label: 'Todos' },
+    { key: 'genre[]=marvel-comics', label: 'Marvel' },
+    { key: 'genre[]=dc-comics', label: 'DC' },
+    { key: 'genre[]=image-comics', label: 'Image' },
+    { key: 'genre[]=dark-horse', label: 'Dark Horse' },
+    { key: 'genre[]=indies', label: 'Indies' },
+    { key: 'status[]=on-going', label: 'En emisión' },
+  ],
+  megabanana: [
+    { key: '', label: 'Todos' },
+    { key: 'marvel', label: 'Marvel' },
+    { key: 'dc', label: 'DC' },
+    { key: 'image', label: 'Image' },
+    { key: 'dark-horse', label: 'Dark Horse' },
+    { key: 'independientes', label: 'Indies' },
+  ],
+};
 
 const TILE_TARGET_WIDTH = 150;
 const TILE_MAX_WIDTH = 200;
+
+// Dropdown to switch the active source, anchored under the header button that opens it.
+function SourceMenu({ visible, onClose, options, value, onSelect }) {
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+      <Pressable style={styles.menuBackdrop} onPress={onClose} />
+      <View style={styles.menuSheet}>
+        {options.map((opt) => {
+          const active = value === opt.key;
+          return (
+            <Pressable
+              key={opt.key}
+              style={styles.menuRow}
+              onPress={() => {
+                onSelect(opt.key);
+                onClose();
+              }}
+            >
+              <View style={styles.menuRowMain}>
+                <Ionicons name={opt.icon} size={18} color={active ? c.primary : c.textMuted} />
+                <Text style={[styles.menuLabel, active && { color: c.primary, fontWeight: '700' }]}>{opt.label}</Text>
+              </View>
+              {active && <Ionicons name="checkmark" size={18} color={c.primary} />}
+            </Pressable>
+          );
+        })}
+      </View>
+    </Modal>
+  );
+}
+
+function SourceHeaderButton({ label, icon, onPress }) {
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <Pressable onPress={onPress} style={styles.headerBtn} hitSlop={8}>
+      <Ionicons name={icon} size={14} color={c.text} />
+      <Text style={styles.headerBtnText}>{label}</Text>
+      <Ionicons name="chevron-down" size={14} color={c.text} />
+    </Pressable>
+  );
+}
 
 export default function CatalogScreen({ navigation }) {
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(1);
-  const { data, isLoading, isFetching } = useCatalogQuery(submittedQuery, page, filter);
+  const { enabled: enabledSources, loaded: sourcesLoaded } = useSources();
+  const [source, setSource] = useState(null);
+  const [sourceMenuVisible, setSourceMenuVisible] = useState(false);
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+
+  // Keep the active source valid as the enabled set loads or changes in Configuración.
+  useEffect(() => {
+    if (enabledSources.length && !enabledSources.includes(source)) {
+      setSource(enabledSources[0]);
+      setPage(1);
+    }
+  }, [enabledSources, source]);
+
+  // The source selector lives in the header, next to the tab title.
+  useEffect(() => {
+    navigation.setOptions({
+      headerRight:
+        enabledSources.length > 1
+          ? () => (
+              <SourceHeaderButton
+                label={SOURCES[source]?.label ?? ''}
+                icon={SOURCES[source]?.icon}
+                onPress={() => setSourceMenuVisible(true)}
+              />
+            )
+          : undefined,
+    });
+  }, [navigation, enabledSources, source]);
+
+  const { data, isLoading, isFetching } = useCatalogQuery(submittedQuery, page, filter, source);
   const items = data?.items ?? [];
   const hasNext = data?.hasNext ?? false;
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { colors: c } = useTheme();
-  const styles = useThemedStyles(makeStyles);
   const numColumns = Math.max(2, Math.floor(width / TILE_TARGET_WIDTH));
   const tileWidth = Math.min(TILE_MAX_WIDTH, width / numColumns);
 
@@ -55,6 +139,17 @@ export default function CatalogScreen({ navigation }) {
     setSubmittedQuery('');
     setPage(1);
   };
+
+  if (!sourcesLoaded) return <ActivityIndicator style={{ flex: 1 }} color={c.text} />;
+
+  if (!enabledSources.length) {
+    return (
+      <View style={[styles.container, styles.onboarding]}>
+        <Ionicons name="compass-outline" size={40} color={c.textMuted} />
+        <Text style={styles.empty}>En Configuración selecciona tus fuentes para empezar a explorar cómics.</Text>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -75,14 +170,16 @@ export default function CatalogScreen({ navigation }) {
           </Pressable>
         )}
       </View>
-      <Chips
-        items={FILTERS}
-        value={filter}
-        onChange={(f) => {
-          setFilter(f);
-          setPage(1);
-        }}
-      />
+      {source && (
+        <Chips
+          items={FILTERS_BY_SOURCE[source]}
+          value={filter}
+          onChange={(f) => {
+            setFilter(f);
+            setPage(1);
+          }}
+        />
+      )}
 
       {isLoading ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={c.text} />
@@ -90,7 +187,7 @@ export default function CatalogScreen({ navigation }) {
         <FlatList
           data={items}
           keyExtractor={(item) => item.slug}
-          key={`${numColumns}-${filter}`} // back to the top when the filter changes
+          key={`${numColumns}-${filter}-${source}`} // back to the top when the filter or source changes
           numColumns={numColumns}
           contentContainerStyle={{ padding: 8, paddingBottom: insets.bottom + 16, alignItems: 'center' }}
           columnWrapperStyle={{ justifyContent: 'flex-start' }}
@@ -129,6 +226,17 @@ export default function CatalogScreen({ navigation }) {
           }
         />
       )}
+      <SourceMenu
+        visible={sourceMenuVisible}
+        onClose={() => setSourceMenuVisible(false)}
+        options={enabledSources.map((key) => ({ key, label: SOURCES[key].label, icon: SOURCES[key].icon }))}
+        value={source}
+        onSelect={(s) => {
+          setSource(s);
+          setFilter('');
+          setPage(1);
+        }}
+      />
     </View>
   );
 }
@@ -136,6 +244,42 @@ export default function CatalogScreen({ navigation }) {
 const makeStyles = (c) =>
   StyleSheet.create({
   container: { flex: 1, backgroundColor: c.background },
+  onboarding: { alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
+  headerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: c.surface,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginRight: 8,
+  },
+  headerBtnText: { color: c.text, fontWeight: '600', fontSize: 13 },
+  menuBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)' },
+  menuSheet: {
+    position: 'absolute',
+    top: 96,
+    right: 12,
+    minWidth: 160,
+    backgroundColor: c.surface,
+    borderRadius: 12,
+    paddingVertical: 6,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  menuRowMain: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  menuLabel: { color: c.text, fontSize: 14, fontWeight: '600' },
   searchRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 8, marginTop: 8 },
   empty: { color: c.textMuted, textAlign: 'center', marginTop: 40 },
   searchIcon: { position: 'absolute', left: 12, zIndex: 1 },

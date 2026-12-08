@@ -17,6 +17,7 @@ import SettingsScreen from './src/screens/SettingsScreen';
 import AccountScreen from './src/screens/AccountScreen';
 import ReadingSettingsScreen from './src/screens/ReadingSettingsScreen';
 import AppearanceScreen from './src/screens/AppearanceScreen';
+import SourcesScreen from './src/screens/SourcesScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -78,6 +79,7 @@ function RootNavigator() {
           <Stack.Screen name="Account" component={AccountScreen} options={{ title: 'Cuenta' }} />
           <Stack.Screen name="ReadingSettings" component={ReadingSettingsScreen} options={{ title: 'Lectura' }} />
           <Stack.Screen name="Appearance" component={AppearanceScreen} options={{ title: 'Apariencia' }} />
+          <Stack.Screen name="Sources" component={SourcesScreen} options={{ title: 'Fuentes' }} />
         </>
       )}
     </Stack.Navigator>

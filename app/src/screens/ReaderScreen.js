@@ -5,11 +5,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueries } from '@tanstack/react-query';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import { chapterQuery, useMarkReadMutation } from '../queries';
+import { chapterQuery, useMarkReadMutation, useTouchSeriesOpenMutation } from '../queries';
 import { useAuth, storage } from '../AuthContext';
 import ZoomablePage from '../ZoomablePage';
 import PageTimeline from '../PageTimeline';
-import { loadPage, savePage } from '../readingProgress';
+import { loadPage, savePage, saveLastChapterSlug } from '../readingProgress';
 import { useTheme } from '../theme';
 import {
   READER_MODE_KEY as MODE_KEY,
@@ -29,6 +29,7 @@ export default function ReaderScreen({ route, navigation }) {
   const insets = useSafeAreaInsets();
   const { colors: c } = useTheme(); // reader chrome stays dark; only accents follow the theme
   const markReadMutation = useMarkReadMutation(token);
+  const touchOpenMutation = useTouchSeriesOpenMutation(token);
   const markedRef = useRef(new Set());
   const listRef = useRef(null);
   const restoreItem = useRef(0);
@@ -85,6 +86,10 @@ export default function ReaderScreen({ route, navigation }) {
       setCurrent({ ci: index, page });
       setResumedIndex(index);
     });
+    // Al abrir un capítulo (terminado o no) la serie entra/sube en el historial,
+    // y "Continuar" en la pantalla de la serie recuerda que este es el que quedó a medias.
+    saveLastChapterSlug(storage, seriesSlug, chapters[index].slug);
+    touchOpenMutation.mutate({ seriesSlug, seriesTitle, cover });
     return () => {
       cancelled = true;
     };
