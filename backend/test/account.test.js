@@ -5,12 +5,24 @@ const assert = require('node:assert');
 process.env.JWT_SECRET = 'test';
 let users;
 const attempts = new Map();
+const resets = new Map();
+const sent = [];
+const mailPath = require.resolve('../src/mail');
+require.cache[mailPath] = {
+  id: mailPath,
+  filename: mailPath,
+  loaded: true,
+  exports: { sendResetCode: async (to, code) => void sent.push({ to, code }) },
+};
 const dbPath = require.resolve('../src/db');
 require.cache[dbPath] = {
   id: dbPath,
   filename: dbPath,
   loaded: true,
   exports: {
+    saveResetCode: async (id, hash) => void resets.set(id, hash),
+    findResetCode: async (id) => resets.get(id) || null,
+    consumeResetCode: async (id, hash) => resets.get(id) === hash && resets.delete(id),
     hitRateLimit: async (key) => attempts.set(key, (attempts.get(key) || 0) + 1).get(key),
     clearRateLimit: async (key) => void attempts.delete(key),
     findUserById: async (id) => users.find((u) => u.id === id) || null,
@@ -31,6 +43,8 @@ before(() => new Promise((ok) => (server = app.listen(0, ok))));
 after(() => server.close());
 beforeEach(async () => {
   attempts.clear();
+  resets.clear();
+  sent.length = 0;
   const password_hash = await hashPassword('secret12');
   users = [
     { id: 1, email: 'a@test.dev', password_hash },
@@ -101,4 +115,26 @@ test('a database failure does not leak its message', async (t) => {
   users = null;
   assert.deepStrictEqual(await call('GET', 'me'), { status: 500, body: { error: 'internal error' } });
   users = original;
+});
+
+test('forgot answers the same for unknown emails and mails nothing', async () => {
+  assert.deepStrictEqual(await call('POST', 'forgot', { email: 'no@test.dev' }), { status: 200, body: { ok: true } });
+  assert.strictEqual(sent.length, 0);
+});
+
+test('the mailed code changes the password once', async () => {
+  const email = 'a@test.dev';
+  assert.deepStrictEqual(await call('POST', 'forgot', { email }), { status: 200, body: { ok: true } });
+  const [{ code }] = sent;
+  const reset = (c) => call('POST', 'reset', { email, code: c, newPassword: 'brandnew1' });
+  assert.strictEqual((await reset(code === '000000' ? '111111' : '000000')).status, 400);
+  assert.strictEqual((await reset(code)).status, 200);
+  assert.strictEqual((await reset(code)).status, 400);
+  assert.strictEqual((await call('POST', 'login', { email, password: 'brandnew1' })).status, 200);
+});
+
+test('code guessing is cut off', async () => {
+  const guess = () => call('POST', 'reset', { email: 'a@test.dev', code: '1', newPassword: 'brandnew1' });
+  for (let i = 0; i < 5; i++) assert.strictEqual((await guess()).status, 400);
+  assert.strictEqual((await guess()).status, 429);
 });
