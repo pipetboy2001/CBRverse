@@ -16,6 +16,7 @@ const {
   markRead,
   markUnread,
   getReadChapterSlugs,
+  touchSeriesOpen,
   getLibrary,
   getTags,
   createTag,
@@ -204,6 +205,18 @@ app.post('/api/read', requireAuth, async (req, res) => {
 app.delete('/api/read/:seriesSlug/:chapterSlug', requireAuth, async (req, res) => {
   try {
     await markUnread({ userId: req.userId, seriesSlug: req.params.seriesSlug, chapterSlug: req.params.chapterSlug });
+    res.json({ ok: true });
+  } catch (err) {
+    fail(res, 502, err);
+  }
+});
+
+// Se llama al abrir un capítulo, terminado o no, para que la serie aparezca en el historial.
+app.post('/api/open', requireAuth, async (req, res) => {
+  const { seriesSlug, seriesTitle, cover } = req.body || {};
+  if (!seriesSlug || !seriesTitle) return res.status(400).json({ error: 'missing fields' });
+  try {
+    await touchSeriesOpen({ userId: req.userId, seriesSlug, seriesTitle, cover });
     res.json({ ok: true });
   } catch (err) {
     fail(res, 502, err);

@@ -18,6 +18,17 @@ CREATE TABLE IF NOT EXISTS read_chapters (
   PRIMARY KEY (user_id, series_slug, chapter_slug)
 );
 
+-- Una serie entra al historial apenas se abre un capítulo, aunque no se termine;
+-- read_chapters solo cuenta los terminados (para "continuar" y el check de leído).
+CREATE TABLE IF NOT EXISTS series_opens (
+  user_id      integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  series_slug  text NOT NULL,
+  series_title text NOT NULL,
+  cover        text,
+  opened_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, series_slug)
+);
+
 -- Las listas de la app.
 CREATE TABLE IF NOT EXISTS tags (
   id         serial PRIMARY KEY,

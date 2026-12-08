@@ -75,6 +75,7 @@ async function deleteUser(userId) {
     sql`DELETE FROM tag_series WHERE tag_id IN (SELECT id FROM tags WHERE user_id = ${userId})`,
     sql`DELETE FROM tags WHERE user_id = ${userId}`,
     sql`DELETE FROM read_chapters WHERE user_id = ${userId}`,
+    sql`DELETE FROM series_opens WHERE user_id = ${userId}`,
     sql`DELETE FROM users WHERE id = ${userId}`,
   ]);
 }
@@ -101,12 +102,36 @@ async function getReadChapterSlugs(userId, seriesSlug) {
   return rows.map((r) => r.chapter_slug);
 }
 
+// Se llama cada vez que se abre un capítulo (terminado o no), para que la serie
+// entre al historial y suba al tope aunque todavía no tenga capítulos leídos.
+async function touchSeriesOpen({ userId, seriesSlug, seriesTitle, cover }) {
+  await sql`
+    INSERT INTO series_opens (user_id, series_slug, series_title, cover, opened_at)
+    VALUES (${userId}, ${seriesSlug}, ${seriesTitle}, ${cover || null}, now())
+    ON CONFLICT (user_id, series_slug) DO UPDATE SET
+      series_title = excluded.series_title, cover = excluded.cover, opened_at = excluded.opened_at
+  `;
+}
+
+// Une capítulos terminados (read_chapters) con series simplemente abiertas (series_opens):
+// una serie aparece si cualquiera de las dos tiene una fila, con la fecha más reciente de ambas.
 async function getLibrary(userId) {
   return sql`
-    SELECT series_slug AS slug, series_title AS title, cover,
-           MAX(read_at) AS "lastReadAt", COUNT(*) AS "readCount"
-    FROM read_chapters WHERE user_id = ${userId}
-    GROUP BY series_slug, series_title, cover ORDER BY "lastReadAt" DESC
+    SELECT slug, MAX(title) AS title, MAX(cover) AS cover,
+           MAX("lastReadAt") AS "lastReadAt", MAX("readCount") AS "readCount"
+    FROM (
+      SELECT series_slug AS slug, series_title AS title, cover,
+             MAX(read_at) AS "lastReadAt", COUNT(*) AS "readCount"
+      FROM read_chapters WHERE user_id = ${userId}
+      GROUP BY series_slug, series_title, cover
+
+      UNION ALL
+
+      SELECT series_slug AS slug, series_title AS title, cover,
+             opened_at AS "lastReadAt", 0 AS "readCount"
+      FROM series_opens WHERE user_id = ${userId}
+    ) combined
+    GROUP BY slug ORDER BY "lastReadAt" DESC
   `;
 }
 
@@ -193,6 +218,7 @@ module.exports = {
   markRead,
   markUnread,
   getReadChapterSlugs,
+  touchSeriesOpen,
   getLibrary,
   getTags,
   createTag,
