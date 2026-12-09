@@ -41,8 +41,22 @@ async function findUserByEmail(email) {
 }
 
 async function findUserById(userId) {
-  const rows = await sql`SELECT id, email, password_hash FROM users WHERE id = ${userId}`;
+  const rows = await sql`SELECT id, email, password_hash, is_admin FROM users WHERE id = ${userId}`;
   return rows[0] || null;
+}
+
+// Se llama en cada pedido autenticado; no bloquea la respuesta si falla.
+function touchLastSeen(userId) {
+  return sql`UPDATE users SET last_seen_at = now() WHERE id = ${userId}`.catch(() => {});
+}
+
+// Para /api/admin/users: cuándo se registró cada usuario y si realmente está usando la app.
+async function listUsers() {
+  return sql`
+    SELECT id, email, created_at, last_seen_at
+    FROM users
+    ORDER BY last_seen_at DESC NULLS LAST, created_at DESC
+  `;
 }
 
 async function updatePassword(userId, passwordHash) {
@@ -218,6 +232,8 @@ module.exports = {
   createUser,
   findUserByEmail,
   findUserById,
+  touchLastSeen,
+  listUsers,
   updatePassword,
   saveResetCode,
   findResetCode,

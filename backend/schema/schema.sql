@@ -4,8 +4,13 @@ CREATE TABLE IF NOT EXISTS users (
   id            serial PRIMARY KEY,
   email         text NOT NULL UNIQUE,
   password_hash text NOT NULL,
+  is_admin      boolean NOT NULL DEFAULT false,
+  last_seen_at  timestamptz,
   created_at    timestamptz NOT NULL DEFAULT now()
 );
+-- Por si la tabla ya existía antes de sumar estas dos columnas.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin boolean NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS read_chapters (
   user_id       integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,

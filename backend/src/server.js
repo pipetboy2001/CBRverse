@@ -26,6 +26,7 @@ const {
   getTagWithSeries,
   addSeriesToTag,
   removeSeriesFromTag,
+  listUsers,
 } = require('./db');
 const { hashPassword, comparePassword, signToken, requireAuth, optionalAuth } = require('./auth');
 const { sendResetCode } = require('./mail');
@@ -138,6 +139,24 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
     res.json({ email: user.email });
   } catch (err) {
     fail(res, 500, err);
+  }
+});
+
+async function requireAdmin(req, res, next) {
+  try {
+    const user = await findUserById(req.userId);
+    if (!user?.is_admin) return res.status(403).json({ error: 'forbidden' });
+    next();
+  } catch (err) {
+    fail(res, 500, err);
+  }
+}
+
+app.get('/api/admin/users', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    res.json(await listUsers());
+  } catch (err) {
+    fail(res, 502, err);
   }
 });
 
