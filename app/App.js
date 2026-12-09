@@ -2,7 +2,7 @@ import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './src/AuthContext';
 import { ThemeProvider, useTheme } from './src/theme';
@@ -43,12 +43,15 @@ function MainTabs() {
         tabBarActiveTintColor: c.primary,
         tabBarInactiveTintColor: c.textMuted,
         tabBarStyle: { backgroundColor: c.background, borderTopColor: c.border },
+        // 5 pestañas con el tamaño default de RN quedan apretadas; achicar labels e íconos les da aire.
+        tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
+        tabBarItemStyle: { paddingHorizontal: 0 },
         headerStyle: { backgroundColor: c.background },
         headerTitleAlign: 'left',
         headerTitle: ({ children }) => <BrandTitle section={children} />,
         sceneStyle: { backgroundColor: c.background },
         tabBarIcon: ({ color, size }) => (
-          <Ionicons name={TAB_ICONS[route.name]} size={size} color={color} />
+          <Ionicons name={TAB_ICONS[route.name]} size={Math.min(size, 22)} color={color} />
         ),
       })}
     >
@@ -56,7 +59,11 @@ function MainTabs() {
       <Tab.Screen name="Novedades" component={UpdatesScreen} options={{ title: 'Novedades' }} />
       <Tab.Screen name="Historial" component={LibraryScreen} options={{ title: 'Historial' }} />
       <Tab.Screen name="Explorar" component={CatalogScreen} options={{ tabBarLabel: 'Explorar' }} />
-      <Tab.Screen name="Configuracion" component={SettingsScreen} options={{ title: 'Configuración' }} />
+      <Tab.Screen
+        name="Configuracion"
+        component={SettingsScreen}
+        options={{ title: 'Configuración', tabBarLabel: 'Ajustes' }}
+      />
     </Tab.Navigator>
   );
 }

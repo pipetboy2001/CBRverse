@@ -15,6 +15,7 @@ const {
   deleteUser,
   markRead,
   markUnread,
+  clearHistory,
   getReadChapterSlugs,
   touchSeriesOpen,
   getLibrary,
@@ -226,6 +227,16 @@ app.post('/api/open', requireAuth, async (req, res) => {
 app.get('/api/library', requireAuth, async (req, res) => {
   try {
     res.json(await getLibrary(req.userId));
+  } catch (err) {
+    fail(res, 502, err);
+  }
+});
+
+// Borra una serie del historial (leídos y "abierta"), sin tocar la serie en sí.
+app.delete('/api/library/:seriesSlug', requireAuth, async (req, res) => {
+  try {
+    await clearHistory(req.userId, req.params.seriesSlug);
+    res.json({ ok: true });
   } catch (err) {
     fail(res, 502, err);
   }

@@ -89,6 +89,18 @@ export function useMarkUnreadMutation(token) {
   });
 }
 
+// Borra una serie del historial (leídos y "abierta"); no borra el cómic ni lo descargado.
+export function useRemoveFromHistoryMutation(token) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (seriesSlug) => api.removeFromHistory(token, seriesSlug),
+    onSuccess: (_, seriesSlug) => {
+      queryClient.invalidateQueries({ queryKey: [isLocal(seriesSlug) ? 'local' : 'library'] });
+      queryClient.invalidateQueries({ queryKey: ['series', seriesSlug] });
+    },
+  });
+}
+
 // El estado de "descargado" vive en el dispositivo (downloads.js), no en la cache de queries;
 // el llamador se encarga de refrescar su propio estado en onSuccess.
 export function useDownloadChapterMutation() {

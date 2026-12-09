@@ -1,5 +1,6 @@
 import { SettingsPage, SectionLabel, Hint, RowGroup } from '../settingsUi';
 import { SOURCES, useSources } from '../sources';
+import { tapFeedback } from '../haptics';
 
 export default function SourcesScreen() {
   const { enabled, toggle } = useSources();
@@ -10,11 +11,21 @@ export default function SourcesScreen() {
       <RowGroup
         rows={Object.entries(SOURCES).map(([key, s]) => {
           const checked = enabled.includes(key);
-          const locked = checked && enabled.length === 1; // keep at least one enabled
-          return { label: s.label, icon: s.icon, checked, onPress: locked ? undefined : () => toggle(key) };
+          return {
+            label: s.label,
+            icon: s.icon,
+            checked,
+            onPress: () => {
+              tapFeedback();
+              toggle(key);
+            },
+          };
         })}
       />
-      <Hint>Elegí una o las dos. Lo que actives acá es lo que vas a ver en Explorar.</Hint>
+      <Hint>
+        Elegí una, las dos, o ninguna. Lo que actives acá es lo que vas a ver en Explorar; sin ninguna
+        activa, Explorar te va a pedir que elijas.
+      </Hint>
     </SettingsPage>
   );
 }

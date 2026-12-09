@@ -2,11 +2,12 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { View, Text, FlatList, Pressable, StyleSheet, ActivityIndicator, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
-import { nextUnread, seriesQuery, useLibraryQuery, useLocalComicsQuery } from '../queries';
+import { nextUnread, seriesQuery, useLibraryQuery, useLocalComicsQuery, useRemoveFromHistoryMutation } from '../queries';
 import { useAuth } from '../AuthContext';
 import CoverImage from '../CoverImage';
+import Skeleton from '../Skeleton';
 import { useThemedStyles, useTheme } from '../theme';
 
 function HistoryRow({ item, navigation }) {
@@ -14,6 +15,7 @@ function HistoryRow({ item, navigation }) {
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [opening, setOpening] = useState(false);
+  const removeMutation = useRemoveFromHistoryMutation(token);
   // The history only counts read issues; the series itself says how many there are and which one is next.
   // Reading an issue invalidates its series, so a long staleTime just avoids refetching every row on each visit.
   const { data: series, refetch } = useQuery({ ...seriesQuery(item.slug, token), staleTime: 30 * 60 * 1000 });
@@ -41,6 +43,14 @@ function HistoryRow({ item, navigation }) {
     if (!navigation.isFocused()) return; // the user moved on while it loaded
     if (data) open(data);
     else Alert.alert('No se pudo abrir', 'Revisa tu conexión e intenta de nuevo.');
+  };
+
+  // Solo borra del historial (leídos y "abierta"); el cómic y lo descargado quedan igual.
+  const remove = () => {
+    Alert.alert('Borrar del historial', `"${item.title}" ya no va a aparecer acá.`, [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Borrar', style: 'destructive', onPress: () => removeMutation.mutate(item.slug) },
+    ]);
   };
 
   return (
@@ -76,7 +86,28 @@ function HistoryRow({ item, navigation }) {
           </>
         )}
       </Pressable>
+      <Pressable hitSlop={10} onPress={remove} style={styles.trashBtn} accessibilityLabel={`Borrar ${item.title} del historial`}>
+        <Ionicons name="trash-outline" size={18} color={c.textMuted} />
+      </Pressable>
     </Pressable>
+  );
+}
+
+function HistorySkeleton() {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <>
+      {Array.from({ length: 6 }).map((_, i) => (
+        <View key={i} style={styles.row}>
+          <Skeleton style={styles.cover} />
+          <View style={{ flex: 1 }}>
+            <Skeleton style={styles.skeletonTitle} />
+            <Skeleton style={styles.skeletonMeta} />
+          </View>
+          <Skeleton style={styles.resume} />
+        </View>
+      ))}
+    </>
   );
 }
 
@@ -88,7 +119,6 @@ export default function LibraryScreen({ navigation }) {
     (a, b) => new Date(b.lastReadAt) - new Date(a.lastReadAt)
   );
   const insets = useSafeAreaInsets();
-  const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
 
   useFocusEffect(
@@ -105,7 +135,7 @@ export default function LibraryScreen({ navigation }) {
       contentContainerStyle={{ padding: 12, paddingBottom: insets.bottom + 16 }}
       ListEmptyComponent={
         isLoading ? (
-          <ActivityIndicator color={c.text} style={{ marginTop: 40 }} />
+          <HistorySkeleton />
         ) : (
           <Text style={styles.empty}>Todavía no has leído nada. Busca un cómic y empieza a leer.</Text>
         )
@@ -135,4 +165,7 @@ const makeStyles = (c) =>
       backgroundColor: c.surface,
     },
     resumeText: { color: c.primary, fontSize: 14, fontWeight: '700' },
+    trashBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+    skeletonTitle: { height: 15, width: '70%', borderRadius: 4 },
+    skeletonMeta: { height: 12, width: '45%', borderRadius: 4, marginTop: 8 },
   });

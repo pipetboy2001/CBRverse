@@ -94,6 +94,14 @@ async function markUnread({ userId, seriesSlug, chapterSlug }) {
   `;
 }
 
+// Quita la serie del historial por completo: capítulos leídos y la marca de "abierta".
+async function clearHistory(userId, seriesSlug) {
+  await sql.transaction([
+    sql`DELETE FROM read_chapters WHERE user_id = ${userId} AND series_slug = ${seriesSlug}`,
+    sql`DELETE FROM series_opens WHERE user_id = ${userId} AND series_slug = ${seriesSlug}`,
+  ]);
+}
+
 async function getReadChapterSlugs(userId, seriesSlug) {
   if (!userId) return [];
   const rows = await sql`
@@ -217,6 +225,7 @@ module.exports = {
   deleteUser,
   markRead,
   markUnread,
+  clearHistory,
   getReadChapterSlugs,
   touchSeriesOpen,
   getLibrary,
