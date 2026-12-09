@@ -21,6 +21,21 @@ jobs:
       - run: npm run lint
       - run: npm run test
       - run: npm run build
+      # Informativo: avisa de vulnerabilidades sin bloquear el PR.
+      - name: Auditoría de dependencias
+        continue-on-error: true
+        run: npm audit --audit-level=high
+
+  secretos:
+    name: Secretos (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   app-and-backend:
     runs-on: ubuntu-latest
