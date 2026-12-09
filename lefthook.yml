@@ -8,3 +8,5 @@ pre-commit:
     lint:
       glob: "*.{ts,tsx}"
       run: npm run lint
+    gitleaks:
+      run: node scripts/run-gitleaks.mjs

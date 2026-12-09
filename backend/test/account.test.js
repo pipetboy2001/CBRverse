@@ -20,6 +20,7 @@ require.cache[dbPath] = {
   filename: dbPath,
   loaded: true,
   exports: {
+    touchLastSeen: () => {},
     saveResetCode: async (id, hash) => void resets.set(id, hash),
     findResetCode: async (id) => resets.get(id) || null,
     consumeResetCode: async (id, hash) => resets.get(id) === hash && resets.delete(id),
