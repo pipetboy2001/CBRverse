@@ -87,6 +87,17 @@ export async function touchLocalOpen(slug) {
   save(index);
 }
 
+// Quita la serie del historial (leídos y "abierta"); el cómic en sí sigue en la biblioteca.
+export async function clearLocalHistory(slug) {
+  const index = load();
+  const series = findSeries(index, slug);
+  series.issues.forEach((i) => {
+    i.readAt = null;
+  });
+  delete series.openedAt;
+  save(index);
+}
+
 export async function deleteLocalSeries(slug) {
   const index = load();
   const series = findSeries(index, slug);

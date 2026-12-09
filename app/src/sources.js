@@ -31,7 +31,6 @@ export function useSources() {
     setEnabled((prev) => {
       const cur = prev ?? [];
       const isOn = cur.includes(key);
-      if (isOn && cur.length === 1) return cur; // always keep at least one enabled
       const next = isOn ? cur.filter((k) => k !== key) : [...cur, key];
       storage.setItemAsync(SOURCES_KEY, JSON.stringify(next));
       return next;

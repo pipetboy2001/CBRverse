@@ -1,4 +1,4 @@
-import { isLocal, getLocalChapter, getLocalSeries, setLocalRead, touchLocalOpen } from './localComics';
+import { isLocal, getLocalChapter, getLocalSeries, setLocalRead, touchLocalOpen, clearLocalHistory } from './localComics';
 import { searchCatalog, getSeries as scrapeSeries, getChapterImages } from './scraper';
 import {
   PREFIX as MEGABANANA_PREFIX,
@@ -89,6 +89,12 @@ export async function downloadChapter(series, chapter, onProgress) {
 
 export function getLibrary(token) {
   return get('/api/library', token);
+}
+
+// Borra una serie del historial (leídos y "abierta"); no borra el cómic ni lo descargado.
+export function removeFromHistory(token, seriesSlug) {
+  if (isLocal(seriesSlug)) return clearLocalHistory(seriesSlug);
+  return send('DELETE', `/api/library/${encodeURIComponent(seriesSlug)}`, token);
 }
 
 // Se llama al abrir un capítulo (terminado o no), para que la serie entre al historial.

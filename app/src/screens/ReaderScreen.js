@@ -2,14 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { View, Text, FlatList, Image, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQueries } from '@tanstack/react-query';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { chapterQuery, useMarkReadMutation, useTouchSeriesOpenMutation } from '../queries';
 import { useAuth, storage } from '../AuthContext';
 import ZoomablePage from '../ZoomablePage';
 import PageTimeline from '../PageTimeline';
+import Skeleton from '../Skeleton';
 import { loadPage, savePage, saveLastChapterSlug } from '../readingProgress';
+import { successFeedback } from '../haptics';
 import { useTheme } from '../theme';
 import {
   READER_MODE_KEY as MODE_KEY,
@@ -148,6 +150,7 @@ export default function ReaderScreen({ route, navigation }) {
     // aunque hubieran quedado hojas sin ver).
     if (last && !markedRef.current.has(chapters[ci].slug)) {
       markedRef.current.add(chapters[ci].slug);
+      successFeedback();
       markReadMutation.mutate({
         seriesSlug,
         seriesTitle,
@@ -269,7 +272,9 @@ export default function ReaderScreen({ route, navigation }) {
       {failed ? (
         <Text style={styles.error}>No se pudo cargar el número.</Text>
       ) : !ready ? (
-        <ActivityIndicator style={{ flex: 1 }} color="#fff" />
+        <View style={styles.loadingPage}>
+          <Skeleton style={styles.loadingPageSkeleton} />
+        </View>
       ) : paged ? (
         list
       ) : (
@@ -410,6 +415,8 @@ function ActionButton({ icon, label, active, onPress }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
   error: { color: '#f66', textAlign: 'center', marginTop: 120 },
+  loadingPage: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  loadingPageSkeleton: { width: '80%', aspectRatio: 2 / 3, borderRadius: 8, backgroundColor: '#242424' },
   disabled: { opacity: 0.35 },
   endCard: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32, gap: 6 },
   endLabel: { color: '#888', fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1 },

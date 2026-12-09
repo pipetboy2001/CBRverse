@@ -1,9 +1,27 @@
-import { View, Text, FlatList, Pressable, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, FlatList, Pressable, StyleSheet, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLibraryUpdatesQuery } from '../queries';
 import { useAuth } from '../AuthContext';
 import CoverImage from '../CoverImage';
+import Skeleton from '../Skeleton';
 import { useThemedStyles, useTheme } from '../theme';
+
+function RowSkeleton() {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <>
+      {Array.from({ length: 4 }).map((_, i) => (
+        <View key={i} style={styles.row}>
+          <Skeleton style={styles.cover} />
+          <View style={{ flex: 1 }}>
+            <Skeleton style={styles.skeletonTitle} />
+            <Skeleton style={styles.skeletonMeta} />
+          </View>
+        </View>
+      ))}
+    </>
+  );
+}
 
 export default function UpdatesScreen({ navigation }) {
   const { token } = useAuth();
@@ -26,11 +44,7 @@ export default function UpdatesScreen({ navigation }) {
       contentContainerStyle={{ padding: 12, paddingBottom: insets.bottom + 16 }}
       refreshControl={<RefreshControl refreshing={isFetching && !isLoading} onRefresh={refetch} tintColor={c.text} />}
       ListEmptyComponent={
-        isLoading ? (
-          <ActivityIndicator color={c.text} style={{ marginTop: 40 }} />
-        ) : (
-          <Text style={styles.empty}>{emptyText}</Text>
-        )
+        isLoading ? <RowSkeleton /> : <Text style={styles.empty}>{emptyText}</Text>
       }
       renderItem={({ item }) => (
         <Pressable
@@ -60,4 +74,6 @@ const makeStyles = (c) =>
     cover: { width: 56, height: 84, borderRadius: 6, backgroundColor: c.surfaceHigh },
     title: { color: c.text, fontSize: 15, fontWeight: '600' },
     meta: { color: c.primary, fontSize: 12, marginTop: 2, fontWeight: '600' },
+    skeletonTitle: { height: 15, width: '70%', borderRadius: 4 },
+    skeletonMeta: { height: 12, width: '45%', borderRadius: 4, marginTop: 6 },
   });

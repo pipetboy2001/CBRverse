@@ -1,19 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  ActivityIndicator,
-  Alert,
-  useWindowDimensions,
-} from 'react-native';
+import { View, Text, FlatList, Pressable, StyleSheet, Alert, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import Chips from '../Chips';
 import Dialog from '../Dialog';
 import CoverImage from '../CoverImage';
+import Skeleton from '../Skeleton';
 import { useAuth } from '../AuthContext';
 import { LOCAL_SUPPORTED } from '../localComics';
 import useImportComics from '../useImportComics';
@@ -193,7 +185,14 @@ export default function TagsScreen({ navigation }) {
           <ToolButton label="Reintentar" onPress={refetch} />
         </View>
       ) : (local ? localLoading : !selected || isLoading) ? (
-        <ActivityIndicator style={{ marginTop: 40 }} color={c.text} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP, padding: 12 }}>
+          {Array.from({ length: COLUMNS * 3 }).map((_, i) => (
+            <View key={i} style={{ width: tileWidth }}>
+              <Skeleton style={s.cover} />
+              <Skeleton style={[s.title, { height: 12, width: '70%' }]} />
+            </View>
+          ))}
+        </View>
       ) : (
         <FlatList
           key={local ? LOCAL : selected.id}

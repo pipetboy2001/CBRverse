@@ -1,7 +1,7 @@
 // Building blocks shared by the settings screens.
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme, useThemedStyles } from './theme';
 
 export function SettingsPage({ children }) {

@@ -1,12 +1,30 @@
-import { View, Text, FlatList, Pressable, StyleSheet, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, FlatList, Pressable, StyleSheet, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useDownloadsQuery, useDeleteDownloadedSeriesMutation } from '../queries';
 import CoverImage from '../CoverImage';
+import Skeleton from '../Skeleton';
 import { useThemedStyles, useTheme } from '../theme';
 
 const formatSize = (bytes) =>
   bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+
+function RowSkeleton() {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <>
+      {Array.from({ length: 4 }).map((_, i) => (
+        <View key={i} style={styles.row}>
+          <Skeleton style={styles.cover} />
+          <View style={{ flex: 1 }}>
+            <Skeleton style={styles.skeletonTitle} />
+            <Skeleton style={styles.skeletonMeta} />
+          </View>
+        </View>
+      ))}
+    </>
+  );
+}
 
 export default function DownloadsScreen({ navigation }) {
   const { data: series = [], isLoading } = useDownloadsQuery();
@@ -42,7 +60,7 @@ export default function DownloadsScreen({ navigation }) {
       }
       ListEmptyComponent={
         isLoading ? (
-          <ActivityIndicator color={c.text} style={{ marginTop: 40 }} />
+          <RowSkeleton />
         ) : (
           <Text style={styles.empty}>Todavía no descargaste ningún capítulo.</Text>
         )
@@ -80,4 +98,6 @@ const makeStyles = (c) =>
     title: { color: c.text, fontSize: 15, fontWeight: '600' },
     meta: { color: c.textMuted, fontSize: 12, marginTop: 2 },
     trashBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+    skeletonTitle: { height: 15, width: '70%', borderRadius: 4 },
+    skeletonMeta: { height: 12, width: '45%', borderRadius: 4, marginTop: 6 },
   });

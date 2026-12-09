@@ -39,6 +39,11 @@ async function cacheCover(seriesSlug, url) {
   }
 }
 
+// Para marcar varias filas a la vez sin leer el índice una vez por capítulo.
+export function getDownloadedChapterSlugs(seriesSlug) {
+  return Object.keys(load()[seriesSlug]?.downloaded ?? {});
+}
+
 export function isChapterDownloaded(seriesSlug, chapterSlug) {
   return !!load()[seriesSlug]?.downloaded?.[chapterSlug];
 }

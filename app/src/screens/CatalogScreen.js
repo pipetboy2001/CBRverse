@@ -8,13 +8,16 @@ import {
   Pressable,
   StyleSheet,
   ActivityIndicator,
+  RefreshControl,
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCatalogQuery } from '../queries';
 import Chips from '../Chips';
 import CoverImage from '../CoverImage';
+import Skeleton from '../Skeleton';
+import { tapFeedback } from '../haptics';
 import { SOURCES, useSources } from '../sources';
 import { useThemedStyles, useTheme } from '../theme';
 
@@ -121,7 +124,7 @@ export default function CatalogScreen({ navigation }) {
     });
   }, [navigation, enabledSources, source]);
 
-  const { data, isLoading, isFetching } = useCatalogQuery(submittedQuery, page, filter, source);
+  const { data, isLoading, isFetching, isError, refetch } = useCatalogQuery(submittedQuery, page, filter, source);
   const items = data?.items ?? [];
   const hasNext = data?.hasNext ?? false;
   const { width } = useWindowDimensions();
@@ -146,7 +149,10 @@ export default function CatalogScreen({ navigation }) {
     return (
       <View style={[styles.container, styles.onboarding]}>
         <Ionicons name="compass-outline" size={40} color={c.textMuted} />
-        <Text style={styles.empty}>En Configuración selecciona tus fuentes para empezar a explorar cómics.</Text>
+        <Text style={styles.empty}>Elegí tus fuentes para empezar a explorar cómics.</Text>
+        <Pressable style={styles.onboardingBtn} onPress={() => navigation.navigate('Sources')}>
+          <Text style={styles.onboardingBtnText}>Elegir fuentes</Text>
+        </Pressable>
       </View>
     );
   }
@@ -182,7 +188,14 @@ export default function CatalogScreen({ navigation }) {
       )}
 
       {isLoading ? (
-        <ActivityIndicator style={{ marginTop: 40 }} color={c.text} />
+        <View style={styles.skeletonGrid}>
+          {Array.from({ length: numColumns * 3 }).map((_, i) => (
+            <View key={i} style={[styles.card, { width: tileWidth }]}>
+              <Skeleton style={styles.cover} />
+              <Skeleton style={[styles.title, styles.skeletonTitle]} />
+            </View>
+          ))}
+        </View>
       ) : (
         <FlatList
           data={items}
@@ -191,7 +204,20 @@ export default function CatalogScreen({ navigation }) {
           numColumns={numColumns}
           contentContainerStyle={{ padding: 8, paddingBottom: insets.bottom + 16, alignItems: 'center' }}
           columnWrapperStyle={{ justifyContent: 'flex-start' }}
-          ListEmptyComponent={<Text style={styles.empty}>No encontramos cómics con esa búsqueda.</Text>}
+          refreshControl={<RefreshControl refreshing={isFetching && !isLoading} onRefresh={refetch} tintColor={c.text} />}
+          ListEmptyComponent={
+            isError ? (
+              <View style={styles.onboarding}>
+                <Ionicons name="cloud-offline-outline" size={32} color={c.textMuted} />
+                <Text style={styles.empty}>No se pudo cargar el catálogo. Revisá tu conexión.</Text>
+                <Pressable style={styles.onboardingBtn} onPress={refetch}>
+                  <Text style={styles.onboardingBtnText}>Reintentar</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Text style={styles.empty}>No encontramos cómics con esa búsqueda.</Text>
+            )
+          }
           renderItem={({ item }) => (
             <Pressable
               style={[styles.card, { width: tileWidth }]}
@@ -232,6 +258,7 @@ export default function CatalogScreen({ navigation }) {
         options={enabledSources.map((key) => ({ key, label: SOURCES[key].label, icon: SOURCES[key].icon }))}
         value={source}
         onSelect={(s) => {
+          tapFeedback();
           setSource(s);
           setFilter('');
           setPage(1);
@@ -245,6 +272,8 @@ const makeStyles = (c) =>
   StyleSheet.create({
   container: { flex: 1, backgroundColor: c.background },
   onboarding: { alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
+  onboardingBtn: { backgroundColor: c.primary, borderRadius: 8, paddingVertical: 12, paddingHorizontal: 24, marginTop: 4 },
+  onboardingBtnText: { color: c.onPrimary, fontWeight: '700', fontSize: 15 },
   headerBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -297,6 +326,8 @@ const makeStyles = (c) =>
   card: { padding: 6 },
   cover: { width: '100%', aspectRatio: 2 / 3, borderRadius: 6, backgroundColor: c.surfaceHigh },
   title: { color: c.text, fontSize: 11, marginTop: 4 },
+  skeletonGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', padding: 8 },
+  skeletonTitle: { height: 12, width: '70%' },
   pager: {
     flexDirection: 'row',
     alignItems: 'center',

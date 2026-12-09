@@ -6,6 +6,7 @@ import {
   Pressable,
   StyleSheet,
   ActivityIndicator,
+  RefreshControl,
   Modal,
   TextInput,
   Alert,
@@ -13,8 +14,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import CoverImage from '../CoverImage';
+import Skeleton from '../Skeleton';
 import {
   DEFAULT_LIST,
   nextUnread,
@@ -29,8 +31,9 @@ import {
 } from '../queries';
 import { useAuth, storage } from '../AuthContext';
 import { isLocal } from '../localComics';
-import { isChapterDownloaded, deleteDownloadedChapter } from '../downloads';
+import { getDownloadedChapterSlugs, deleteDownloadedChapter } from '../downloads';
 import { loadLastChapterSlug } from '../readingProgress';
+import { tapFeedback, successFeedback } from '../haptics';
 import { useThemedStyles, useTheme } from '../theme';
 
 function AddToListModal({ visible, onClose, series }) {
@@ -112,12 +115,14 @@ function BookmarkButton({ series, onOpenModal }) {
   const saved = inDefault || inOthers;
   const busy = createTag.isPending || toggle.isPending;
 
-  const toggleIn = (tag) =>
+  const toggleIn = (tag) => {
+    tapFeedback();
     toggle.mutate({
       tagId: tag.id,
       add: !inDefault,
       series: { seriesSlug: series.slug, seriesTitle: series.title, cover: series.cover },
     });
+  };
   const toggleDefault = () =>
     defaultTag ? toggleIn(defaultTag) : createTag.mutate(DEFAULT_LIST, { onSuccess: toggleIn });
 
@@ -151,7 +156,16 @@ const STATUS = {
 };
 const spaced = (names) => names.replace(/\s*,\s*/g, ', ');
 
-function SeriesHeader({ series, lastChapterSlug, onPressCta, onOpenModal }) {
+function SeriesHeader({
+  series,
+  lastChapterSlug,
+  pendingDownloadCount,
+  bulkDownloading,
+  bulkProgress,
+  onDownloadAll,
+  onPressCta,
+  onOpenModal,
+}) {
   const [expanded, setExpanded] = useState(false);
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -220,26 +234,44 @@ function SeriesHeader({ series, lastChapterSlug, onPressCta, onOpenModal }) {
         {/* lists live in the account; a comic on this device would be broken elsewhere */}
         {!isLocal(series.slug) && <BookmarkButton series={series} onOpenModal={onOpenModal} />}
       </View>
+
+      {!isLocal(series.slug) && pendingDownloadCount > 0 && (
+        <Pressable style={styles.downloadAllBtn} onPress={onDownloadAll} disabled={bulkDownloading}>
+          {bulkDownloading ? (
+            <ActivityIndicator size="small" color={c.primary} />
+          ) : (
+            <Ionicons name="cloud-download-outline" size={16} color={c.primary} />
+          )}
+          <Text style={styles.downloadAllText}>
+            {bulkDownloading
+              ? `Descargando ${bulkProgress?.done ?? 0}/${bulkProgress?.total ?? pendingDownloadCount}...`
+              : `Descargar ${pendingDownloadCount} ${pendingDownloadCount === 1 ? 'pendiente' : 'pendientes'}`}
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 }
 
 // Descarga el capítulo para leerlo sin conexión (no aplica a cómics locales, ya están en el dispositivo).
-function DownloadButton({ series, chapter }) {
+function DownloadButton({ series, chapter, downloaded, onChange }) {
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
-  const queryClient = useQueryClient();
-  const [downloaded, setDownloaded] = useState(() => isChapterDownloaded(series.slug, chapter.slug));
+  const [progress, setProgress] = useState(null); // { done, total } mientras descarga
   const downloadMutation = useDownloadChapterMutation();
 
   if (isLocal(series.slug)) return null;
 
   const download = () => {
     downloadMutation.mutate(
-      { series, chapter },
+      { series, chapter, onProgress: (done, total) => setProgress({ done, total }) },
       {
-        onSuccess: () => setDownloaded(true),
+        onSuccess: () => {
+          onChange(true);
+          successFeedback();
+        },
         onError: () => Alert.alert('No se pudo descargar', 'Revisa tu conexión e intenta de nuevo.'),
+        onSettled: () => setProgress(null),
       }
     );
   };
@@ -252,8 +284,7 @@ function DownloadButton({ series, chapter }) {
         style: 'destructive',
         onPress: () => {
           deleteDownloadedChapter(series.slug, chapter.slug);
-          setDownloaded(false);
-          queryClient.invalidateQueries({ queryKey: ['downloads'] });
+          onChange(false);
         },
       },
     ]);
@@ -261,8 +292,14 @@ function DownloadButton({ series, chapter }) {
 
   if (downloadMutation.isPending) {
     return (
-      <View style={styles.checkBtn}>
-        <ActivityIndicator size="small" color={c.primary} />
+      <View style={[styles.checkBtn, styles.downloadProgress]}>
+        {progress ? (
+          <Text style={styles.downloadProgressText}>
+            {progress.done}/{progress.total}
+          </Text>
+        ) : (
+          <ActivityIndicator size="small" color={c.primary} />
+        )}
       </View>
     );
   }
@@ -278,14 +315,41 @@ function DownloadButton({ series, chapter }) {
   );
 }
 
+function SeriesSkeleton() {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.container}>
+      <View style={styles.topRow}>
+        <Skeleton style={styles.cover} />
+        <View style={styles.metaCol}>
+          <Skeleton style={styles.skeletonLine1} />
+          <Skeleton style={styles.skeletonLine2} />
+          <Skeleton style={styles.skeletonLine3} />
+        </View>
+      </View>
+      <Skeleton style={styles.skeletonCta} />
+      {Array.from({ length: 5 }).map((_, i) => (
+        <View key={i} style={styles.chapterRow}>
+          <Skeleton style={styles.skeletonChapter} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export default function SeriesScreen({ route, navigation }) {
   const { slug, title } = route.params;
   const { token } = useAuth();
-  const { data: series, isLoading } = useSeriesQuery(slug, token);
+  const { data: series, isLoading, isFetching, isError, refetch } = useSeriesQuery(slug, token);
   const markRead = useMarkReadMutation(token);
   const markUnread = useMarkUnreadMutation(token);
   const [modalVisible, setModalVisible] = useState(false);
   const [lastChapterSlug, setLastChapterSlug] = useState(null);
+  const [downloadedSlugs, setDownloadedSlugs] = useState(new Set());
+  const [bulkDownloading, setBulkDownloading] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState(null);
+  const bulkDownloadMutation = useDownloadChapterMutation();
+  const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
   const headerShownRef = useRef(false);
   const { colors: c } = useTheme();
@@ -295,14 +359,55 @@ export default function SeriesScreen({ route, navigation }) {
     navigation.setOptions({ title: '' });
   }, []);
 
-  // Re-read on focus: comes back updated after reading a chapter (or part of one).
+  // Re-read on focus: comes back updated after reading a chapter (or part of one), or after
+  // managing descargas desde otra pantalla.
   useFocusEffect(
     useCallback(() => {
       loadLastChapterSlug(storage, slug).then(setLastChapterSlug);
-    }, [slug])
+      if (series) setDownloadedSlugs(new Set(getDownloadedChapterSlugs(series.slug)));
+    }, [slug, series?.slug])
   );
 
-  if (isLoading || !series) return <ActivityIndicator style={{ flex: 1 }} color={c.text} />;
+  const markDownloaded = (chapterSlug, isDownloaded) => {
+    setDownloadedSlugs((prev) => {
+      const next = new Set(prev);
+      isDownloaded ? next.add(chapterSlug) : next.delete(chapterSlug);
+      return next;
+    });
+    queryClient.invalidateQueries({ queryKey: ['downloads'] });
+  };
+
+  const downloadAllPending = async () => {
+    const pending = series.chapters.filter((ch) => !downloadedSlugs.has(ch.slug));
+    if (!pending.length) return;
+    setBulkDownloading(true);
+    setBulkProgress({ done: 0, total: pending.length });
+    for (const [i, ch] of pending.entries()) {
+      try {
+        await bulkDownloadMutation.mutateAsync({ series, chapter: ch });
+        markDownloaded(ch.slug, true);
+      } catch {
+        // sigue con el resto aunque uno falle (sitio caído, sin red, etc.)
+      }
+      setBulkProgress({ done: i + 1, total: pending.length });
+    }
+    setBulkDownloading(false);
+    setBulkProgress(null);
+  };
+
+  if (isLoading) return <SeriesSkeleton />;
+
+  if (isError || !series) {
+    return (
+      <View style={[styles.container, styles.errorBox]}>
+        <Ionicons name="cloud-offline-outline" size={32} color={c.textMuted} />
+        <Text style={styles.empty}>No se pudo cargar la serie. Revisá tu conexión.</Text>
+        <Pressable style={styles.retryBtn} onPress={refetch}>
+          <Text style={styles.retryBtnText}>Reintentar</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   const readSet = new Set(series.readSlugs);
 
@@ -326,8 +431,10 @@ export default function SeriesScreen({ route, navigation }) {
 
   const toggleRead = (chapter) => {
     if (readSet.has(chapter.slug)) {
+      tapFeedback();
       markUnread.mutate({ seriesSlug: series.slug, chapterSlug: chapter.slug });
     } else {
+      successFeedback();
       markRead.mutate({
         seriesSlug: series.slug,
         seriesTitle: series.title,
@@ -346,10 +453,15 @@ export default function SeriesScreen({ route, navigation }) {
         onScroll={onScroll}
         scrollEventThrottle={32}
         contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
+        refreshControl={<RefreshControl refreshing={isFetching && !isLoading} onRefresh={refetch} tintColor={c.text} />}
         ListHeaderComponent={
           <SeriesHeader
             series={series}
             lastChapterSlug={lastChapterSlug}
+            pendingDownloadCount={series.chapters.filter((ch) => !downloadedSlugs.has(ch.slug)).length}
+            bulkDownloading={bulkDownloading}
+            bulkProgress={bulkProgress}
+            onDownloadAll={downloadAllPending}
             onPressCta={openChapter}
             onOpenModal={() => setModalVisible(true)}
           />
@@ -362,7 +474,12 @@ export default function SeriesScreen({ route, navigation }) {
                 <Text style={[styles.chapterTitle, isRead && styles.read]}>{item.title}</Text>
                 <Text style={styles.chapterDate}>{item.date}</Text>
               </View>
-              <DownloadButton series={series} chapter={item} />
+              <DownloadButton
+                series={series}
+                chapter={item}
+                downloaded={downloadedSlugs.has(item.slug)}
+                onChange={(v) => markDownloaded(item.slug, v)}
+              />
               <Pressable hitSlop={10} onPress={() => toggleRead(item)} style={styles.checkBtn}>
                 <Ionicons
                   name={isRead ? 'checkmark-circle' : 'checkmark-circle-outline'}
@@ -384,6 +501,22 @@ export default function SeriesScreen({ route, navigation }) {
 const makeStyles = (c) =>
   StyleSheet.create({
   container: { flex: 1, backgroundColor: c.background },
+  errorBox: { alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
+  empty: { color: c.textMuted, textAlign: 'center' },
+  retryBtn: { backgroundColor: c.primary, borderRadius: 8, paddingVertical: 12, paddingHorizontal: 24 },
+  retryBtnText: { color: c.onPrimary, fontWeight: '700', fontSize: 15 },
+  downloadAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: c.surface,
+  },
+  downloadAllText: { color: c.primary, fontWeight: '600', fontSize: 13 },
   offlineBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -408,6 +541,11 @@ const makeStyles = (c) =>
     borderColor: c.primary,
   },
   statusText: { color: c.primary, fontSize: 12, fontWeight: '700' },
+  skeletonLine1: { height: 20, width: '75%', borderRadius: 4 },
+  skeletonLine2: { height: 14, width: '55%', borderRadius: 4, marginTop: 10 },
+  skeletonLine3: { height: 14, width: '45%', borderRadius: 4, marginTop: 6 },
+  skeletonCta: { height: 44, marginHorizontal: 16, marginBottom: 8, borderRadius: 8 },
+  skeletonChapter: { height: 15, width: '60%', borderRadius: 4 },
   synopsis: { color: c.textSecondary, fontSize: 13, lineHeight: 18, paddingHorizontal: 16 },
   synopsisToggle: { color: c.primary, fontSize: 12, paddingHorizontal: 16, marginTop: 4, marginBottom: 4 },
   actionsRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
@@ -442,6 +580,8 @@ const makeStyles = (c) =>
   read: { color: c.textMuted },
   chapterDate: { color: c.textMuted, fontSize: 12, marginTop: 2 },
   checkBtn: { paddingLeft: 12 },
+  downloadProgress: { alignItems: 'center', justifyContent: 'center', minWidth: 40 },
+  downloadProgressText: { color: c.primary, fontSize: 11, fontWeight: '700' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
   modalSheet: {
     backgroundColor: c.surface,
