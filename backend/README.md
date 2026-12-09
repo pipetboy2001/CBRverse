@@ -12,3 +12,8 @@ Cuentas, historial de lectura y listas de la app.
 Tests: `npm test` (no usan una base real).
 
 Si cambia una consulta de `src/db.js` que necesite otra tabla o columna, actualiza `schema/schema.sql`.
+
+## Panel de admin
+
+`cbrverse.vercel.app/admin` lista registro y última actividad de cada usuario. Para entrar, la cuenta
+necesita `is_admin = true` en la tabla `users` (se marca a mano con SQL, no hay flujo en la app para esto).
