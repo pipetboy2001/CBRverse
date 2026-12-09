@@ -1,0 +1,43 @@
+name: Check comic sources
+
+# Prueba catálogo -> serie -> capítulo contra marmota.me y megabanana.mx de verdad,
+# para enterarnos si alguno cambió su HTML o se cayó antes de que lo note un usuario.
+on:
+  schedule:
+    - cron: '0 12 * * 1' # lunes 12:00 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - id: check
+        run: node scripts/check-sources.mjs
+
+      # Si falla, deja (o actualiza) un único issue en vez de mandar un mail por semana.
+      - if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          EXISTING=$(gh issue list --label source-check --state open --json number --jq '.[0].number')
+          BODY=$'El chequeo semanal de marmota/megabanana fallo. Puede ser que el sitio bloqueo la IP del runner (le pasa a marmota con datacenters) y no que cambio de verdad -- revisa el log antes de tocar el scraper.\n\nLog: '"$RUN_URL"
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "Sigue fallando: $RUN_URL"
+          else
+            gh issue create --title "Una fuente de comics dejo de funcionar" --label source-check --body "$BODY"
+          fi
