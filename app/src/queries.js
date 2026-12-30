@@ -28,8 +28,12 @@ export function useCatalogQuery(q, page, filter, source, order) {
     queryKey: ['catalog', q, page, filter, source, order],
     queryFn: () => api.getCatalog(q, page, filter, source, order),
     enabled: !!source,
-    // Al cambiar de página o filtro sigue a la vista lo anterior; al cambiar de fuente no, porque parecería de la nueva.
-    placeholderData: (previousData, previousQuery) => (previousQuery?.queryKey[4] === source ? previousData : undefined),
+    // Al cambiar de filtro u orden sigue a la vista lo anterior; al cambiar de página o de fuente no, porque
+    // parecería lo nuevo.
+    placeholderData: (previousData, previousQuery) => {
+      const [, , previousPage, , previousSource] = previousQuery?.queryKey ?? [];
+      return previousPage === page && previousSource === source ? previousData : undefined;
+    },
   });
 }
 
@@ -127,7 +131,7 @@ export function useDownloadChapterMutation() {
   });
 }
 
-// Para la pantalla de Configuración > Descargas.
+// Para la pantalla de Ajustes > Descargas.
 export function useDownloadsQuery() {
   return useQuery({ queryKey: ['downloads'], queryFn: listDownloads });
 }
