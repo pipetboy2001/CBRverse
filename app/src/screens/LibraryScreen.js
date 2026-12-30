@@ -3,8 +3,10 @@ import { useFocusEffect } from '@react-navigation/native';
 import { View, Text, FlatList, Pressable, StyleSheet, ActivityIndicator, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useQuery } from '@tanstack/react-query';
-import { nextUnread, seriesQuery, useLibraryQuery, useLocalComicsQuery, useRemoveFromHistoryMutation } from '../queries';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { resumeIndex, seriesQuery, useLibraryQuery, useLocalComicsQuery, useRemoveFromHistoryMutation } from '../queries';
+import { issueLabel } from '../issueLabels';
+import { lastChapterQuery } from '../useSavedSeries';
 import { useAuth } from '../AuthContext';
 import CoverImage from '../CoverImage';
 import Skeleton from '../Skeleton';
@@ -19,13 +21,15 @@ function HistoryRow({ item, navigation }) {
   // The history only counts read issues; the series itself says how many there are and which one is next.
   // Reading an issue invalidates its series, so a long staleTime just avoids refetching every row on each visit.
   const { data: series, refetch } = useQuery({ ...seriesQuery(item.slug, token), staleTime: 30 * 60 * 1000 });
-  const next = series ? nextUnread(series) : null;
+  const { data: lastChapter } = useQuery(lastChapterQuery(item.slug));
+  const next = series ? resumeIndex(series, lastChapter) : null;
   const done = next === -1;
+  const nextLabel = series && !done ? issueLabel(series.chapters[next].title) : null;
   const count = Number(item.readCount);
 
   const openSeries = () => navigation.navigate('Series', { slug: item.slug, title: item.title });
   const open = (s) => {
-    const index = nextUnread(s);
+    const index = resumeIndex(s, lastChapter);
     if (index === -1) return openSeries();
     navigation.navigate('Reader', {
       seriesSlug: s.slug,
@@ -72,7 +76,7 @@ function HistoryRow({ item, navigation }) {
         disabled={opening}
         accessibilityRole="button"
         accessibilityLabel={
-          done ? `${item.title}, al día` : `Continuar ${item.title}${series ? ` en el número ${next + 1}` : ''}`
+          done ? `${item.title}, al día` : `Continuar ${item.title}${nextLabel ? `, ${nextLabel}` : ''}`
         }
       >
         {opening ? (
@@ -80,8 +84,8 @@ function HistoryRow({ item, navigation }) {
         ) : (
           <>
             <Ionicons name={done ? 'checkmark' : 'play'} size={14} color={done ? c.textMuted : c.primary} />
-            <Text style={[styles.resumeText, done && { color: c.textMuted }]}>
-              {done ? 'Al día' : series ? `#${next + 1}` : 'Seguir'}
+            <Text style={[styles.resumeText, done && { color: c.textMuted }]} numberOfLines={1}>
+              {done ? 'Al día' : (nextLabel ?? 'Seguir')}
             </Text>
           </>
         )}
@@ -115,6 +119,7 @@ export default function LibraryScreen({ navigation }) {
   const { token } = useAuth();
   const { data: online = [], isLoading, refetch } = useLibraryQuery(token);
   const { data: local = [] } = useLocalComicsQuery();
+  const queryClient = useQueryClient();
   const items = [...online, ...local.filter((s) => s.lastReadAt)].sort(
     (a, b) => new Date(b.lastReadAt) - new Date(a.lastReadAt)
   );
@@ -124,7 +129,8 @@ export default function LibraryScreen({ navigation }) {
   useFocusEffect(
     useCallback(() => {
       refetch();
-    }, [refetch])
+      queryClient.invalidateQueries({ queryKey: ['lastChapter'] });
+    }, [refetch, queryClient])
   );
 
   return (
@@ -159,12 +165,13 @@ const makeStyles = (c) =>
       justifyContent: 'center',
       gap: 6,
       minWidth: 88,
+      maxWidth: 130,
       height: 44,
       paddingHorizontal: 12,
       borderRadius: 22,
       backgroundColor: c.surface,
     },
-    resumeText: { color: c.primary, fontSize: 14, fontWeight: '700' },
+    resumeText: { flexShrink: 1, color: c.primary, fontSize: 14, fontWeight: '700' },
     trashBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
     skeletonTitle: { height: 15, width: '70%', borderRadius: 4 },
     skeletonMeta: { height: 12, width: '45%', borderRadius: 4, marginTop: 8 },

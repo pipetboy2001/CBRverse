@@ -19,7 +19,7 @@ import CoverImage from '../CoverImage';
 import Skeleton from '../Skeleton';
 import {
   DEFAULT_LIST,
-  nextUnread,
+  resumeIndex,
   sortLists,
   useSeriesQuery,
   useTagsQuery,
@@ -31,6 +31,7 @@ import {
 } from '../queries';
 import { useAuth, storage } from '../AuthContext';
 import { isLocal } from '../localComics';
+import { useStartFollowing } from '../useSavedSeries';
 import { getDownloadedChapterSlugs, deleteDownloadedChapter } from '../downloads';
 import { loadLastChapterSlug } from '../readingProgress';
 import { tapFeedback, successFeedback } from '../haptics';
@@ -42,11 +43,16 @@ function AddToListModal({ visible, onClose, series }) {
   const tags = sortLists(data ?? []);
   const createTag = useCreateTagMutation(token);
   const toggle = useToggleTagSeriesMutation(token);
+  const startFollowing = useStartFollowing();
   const [newTagName, setNewTagName] = useState('');
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
 
   const seriesPayload = { seriesSlug: series?.slug, seriesTitle: series?.title, cover: series?.cover };
+  const setInList = (tagId, add) => {
+    if (add && !tags.some((t) => t.hasSeries)) startFollowing(series);
+    toggle.mutate({ tagId, add, series: seriesPayload });
+  };
 
   const createAndAdd = () => {
     const trimmed = newTagName.trim();
@@ -54,7 +60,7 @@ function AddToListModal({ visible, onClose, series }) {
     createTag.mutate(trimmed, {
       onSuccess: (tag) => {
         setNewTagName('');
-        toggle.mutate({ tagId: tag.id, add: true, series: seriesPayload });
+        setInList(tag.id, true);
       },
     });
   };
@@ -71,7 +77,7 @@ function AddToListModal({ visible, onClose, series }) {
           renderItem={({ item }) => (
             <Pressable
               style={styles.tagRow}
-              onPress={() => toggle.mutate({ tagId: item.id, add: !item.hasSeries, series: seriesPayload })}
+              onPress={() => setInList(item.id, !item.hasSeries)}
             >
               <Ionicons name={item.hasSeries ? 'checkbox' : 'square-outline'} size={22} color={c.primary} />
               <Text style={styles.tagName}>{item.name}</Text>
@@ -107,6 +113,7 @@ function BookmarkButton({ series, onOpenModal }) {
   const { data: tags, isSuccess } = useTagsQuery(token, series.slug);
   const createTag = useCreateTagMutation(token);
   const toggle = useToggleTagSeriesMutation(token);
+  const startFollowing = useStartFollowing();
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const defaultTag = tags?.find((t) => t.name === DEFAULT_LIST);
@@ -117,6 +124,7 @@ function BookmarkButton({ series, onOpenModal }) {
 
   const toggleIn = (tag) => {
     tapFeedback();
+    if (!saved) startFollowing(series);
     toggle.mutate({
       tagId: tag.id,
       add: !inDefault,
@@ -175,20 +183,14 @@ function SeriesHeader({
     series.genres && { label: 'Editorial', value: spaced(series.genres) }, // the site files publishers under "genre"
   ].filter(Boolean);
 
-  // El último capítulo abierto (aunque no esté terminado) pisa el cálculo por
-  // leídos: si no, "Continuar" te manda al primer capítulo sin terminar de la
-  // serie en vez de a donde realmente te quedaste.
-  const readSet = new Set(series.readSlugs);
-  const lastIndex = lastChapterSlug ? series.chapters.findIndex((ch) => ch.slug === lastChapterSlug) : -1;
-  const resumingLast = lastIndex !== -1 && !readSet.has(series.chapters[lastIndex].slug);
-  const nextIndex = resumingLast ? lastIndex : nextUnread(series);
+  const nextIndex = resumeIndex(series, lastChapterSlug);
   const allRead = nextIndex === -1;
-  const hasStarted = resumingLast || series.readSlugs.length > 0;
+  const hasStarted = series.readSlugs.length > 0 || series.chapters[nextIndex]?.slug === lastChapterSlug;
   const ctaLabel = allRead
     ? 'Releer desde el inicio'
     : !hasStarted
       ? 'Empezar a leer'
-      : `Continuar (#${nextIndex + 1} de ${series.chapters.length})`;
+      : `Continuar (${nextIndex + 1} de ${series.chapters.length})`;
   const ctaIndex = allRead ? 0 : nextIndex;
 
   return (

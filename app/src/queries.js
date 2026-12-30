@@ -2,12 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from './api';
 import { LOCAL_SUPPORTED, deleteLocalSeries, isLocal, listLocal } from './localComics';
 import { listDownloads, deleteDownloadedSeries } from './downloads';
-import { checkLibraryUpdates } from './libraryUpdates';
 
-export function useCatalogQuery(q, page, filter, source) {
+export function useCatalogQuery(q, page, filter, source, order) {
   return useQuery({
-    queryKey: ['catalog', q, page, filter, source],
-    queryFn: () => api.getCatalog(q, page, filter, source),
+    queryKey: ['catalog', q, page, filter, source, order],
+    queryFn: () => api.getCatalog(q, page, filter, source, order),
     enabled: !!source,
     placeholderData: (previousData) => previousData,
   });
@@ -24,6 +23,13 @@ export const nextUnread = ({ chapters, readSlugs }) => {
   const read = chapters.map((ch) => readSlugs.includes(ch.slug));
   const after = read.indexOf(false, read.lastIndexOf(true) + 1);
   return after !== -1 ? after : read.indexOf(false);
+};
+
+// El último capítulo abierto, si no se terminó, pisa el cálculo por leídos: si no, "Continuar" manda
+// al primero sin leer de la serie en vez de a donde realmente se quedó.
+export const resumeIndex = (series, lastChapterSlug) => {
+  const last = series.chapters.findIndex((ch) => ch.slug === lastChapterSlug);
+  return last !== -1 && !series.readSlugs.includes(lastChapterSlug) ? last : nextUnread(series);
 };
 
 export function useSeriesQuery(slug, token) {
@@ -53,17 +59,6 @@ export function useLibraryQuery(token) {
     queryKey: ['library', token],
     queryFn: () => api.getLibrary(token),
     enabled: !!token,
-  });
-}
-
-// Capítulos nuevos en las series de tus listas desde la última revisión (no automático,
-// se dispara al abrir Novedades o al pedir "pull to refresh" ahí).
-export function useLibraryUpdatesQuery(token) {
-  return useQuery({
-    queryKey: ['libraryUpdates', token],
-    queryFn: () => checkLibraryUpdates(token),
-    enabled: !!token,
-    staleTime: 15 * 60 * 1000,
   });
 }
 

@@ -20,7 +20,6 @@ import ReadingSettingsScreen from './src/screens/ReadingSettingsScreen';
 import AppearanceScreen from './src/screens/AppearanceScreen';
 import SourcesScreen from './src/screens/SourcesScreen';
 import DownloadsScreen from './src/screens/DownloadsScreen';
-import UpdatesScreen from './src/screens/UpdatesScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -28,7 +27,6 @@ const queryClient = new QueryClient();
 
 const TAB_ICONS = {
   Biblioteca: 'library',
-  Novedades: 'sparkles',
   Historial: 'time',
   Explorar: 'compass',
   Configuracion: 'settings',
@@ -38,12 +36,12 @@ function MainTabs() {
   const { colors: c } = useTheme();
   return (
     <Tab.Navigator
-      initialRouteName="Explorar"
+      initialRouteName="Biblioteca"
       screenOptions={({ route }) => ({
         tabBarActiveTintColor: c.primary,
         tabBarInactiveTintColor: c.textMuted,
         tabBarStyle: { backgroundColor: c.background, borderTopColor: c.border },
-        // 5 pestañas con el tamaño default de RN quedan apretadas; achicar labels e íconos les da aire.
+        // Con el tamaño default de RN quedan apretadas; achicar labels e íconos les da aire.
         tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
         tabBarItemStyle: { paddingHorizontal: 0 },
         headerStyle: { backgroundColor: c.background },
@@ -56,7 +54,6 @@ function MainTabs() {
       })}
     >
       <Tab.Screen name="Biblioteca" component={TagsScreen} options={{ title: 'Biblioteca' }} />
-      <Tab.Screen name="Novedades" component={UpdatesScreen} options={{ title: 'Novedades' }} />
       <Tab.Screen name="Historial" component={LibraryScreen} options={{ title: 'Historial' }} />
       <Tab.Screen name="Explorar" component={CatalogScreen} options={{ tabBarLabel: 'Explorar' }} />
       <Tab.Screen

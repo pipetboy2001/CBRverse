@@ -1,14 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { View, Text, FlatList, Pressable, StyleSheet, Alert, useWindowDimensions } from 'react-native';
+import { View, Text, FlatList, Pressable, StyleSheet, Alert, RefreshControl, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useQueryClient } from '@tanstack/react-query';
 import Chips from '../Chips';
 import Dialog from '../Dialog';
+import ContinueReading, { NewBadge } from '../ContinueReading';
 import CoverImage from '../CoverImage';
 import Skeleton from '../Skeleton';
 import { useAuth } from '../AuthContext';
 import { LOCAL_SUPPORTED } from '../localComics';
 import useImportComics from '../useImportComics';
+import { useNewCount } from '../useSavedSeries';
 import {
   DEFAULT_LIST,
   sortLists,
@@ -82,6 +85,12 @@ function ToolButton({ icon, label, danger, onPress }) {
   );
 }
 
+// Aparte para que cada portada consulte sus números nuevos recién cuando se muestra.
+function SavedNewBadge({ slug }) {
+  const s = useThemedStyles(makeStyles);
+  return <NewBadge count={useNewCount(slug)} style={s.newIssues} />;
+}
+
 export default function TagsScreen({ navigation }) {
   const { token } = useAuth();
   const { data, isSuccess, isError, refetch } = useTagsQuery(token);
@@ -92,6 +101,8 @@ export default function TagsScreen({ navigation }) {
   const { data: localComics = [], isLoading: localLoading } = useLocalComicsQuery();
   const deleteLocal = useDeleteLocalMutation();
   const { start: startImport, progress } = useImportComics();
+  const queryClient = useQueryClient();
+  const [refreshing, setRefreshing] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [editing, setEditing] = useState(false);
   const [dialog, setDialog] = useState(null); // { tag? } while creating or renaming
@@ -156,8 +167,18 @@ export default function TagsScreen({ navigation }) {
     setEditing(false);
   };
 
-  return (
-    <View style={s.container}>
+  const refresh = async () => {
+    setRefreshing(true);
+    await Promise.all(
+      ['tags', 'tag', 'library', 'series'].map((k) => queryClient.refetchQueries({ queryKey: [k], type: 'active' }))
+    );
+    setRefreshing(false);
+  };
+
+  // Va dentro de la lista para que al bajar todo el alto quede para las portadas.
+  const header = (
+    <View style={s.header}>
+      <ContinueReading navigation={navigation} />
       <Chips
         items={[
           ...tags.map((t) => ({ key: t.id, label: t.name, count: t.seriesCount })),
@@ -178,78 +199,82 @@ export default function TagsScreen({ navigation }) {
           <ToolButton label={editing ? 'Listo' : 'Editar'} onPress={() => setEditing(!editing)} />
         </View>
       )}
+    </View>
+  );
 
-      {!local && !selected && isError ? (
-        <View style={s.emptyBox}>
-          <Text style={s.emptyText}>No se pudieron cargar tus listas.</Text>
-          <ToolButton label="Reintentar" onPress={refetch} />
-        </View>
-      ) : (local ? localLoading : !selected || isLoading) ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP, padding: 12 }}>
-          {Array.from({ length: COLUMNS * 3 }).map((_, i) => (
-            <View key={i} style={{ width: tileWidth }}>
-              <Skeleton style={s.cover} />
-              <Skeleton style={[s.title, { height: 12, width: '70%' }]} />
+  return (
+    <View style={s.container}>
+      <FlatList
+        data={series}
+        ListHeaderComponent={header}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.text} />}
+        extraData={editing}
+        keyExtractor={(item) => item.slug}
+        numColumns={COLUMNS}
+        columnWrapperStyle={{ gap: GAP }}
+        contentContainerStyle={{ paddingHorizontal: 12, gap: GAP, paddingBottom: insets.bottom + 16 }}
+        ListEmptyComponent={
+          !local && !selected && isError ? (
+            <View style={s.emptyBox}>
+              <Text style={s.emptyText}>No se pudieron cargar tus listas.</Text>
+              <ToolButton label="Reintentar" onPress={refetch} />
             </View>
-          ))}
-        </View>
-      ) : (
-        <FlatList
-          key={local ? LOCAL : selected.id}
-          data={series}
-          extraData={editing}
-          keyExtractor={(item) => item.slug}
-          numColumns={COLUMNS}
-          columnWrapperStyle={{ gap: GAP }}
-          contentContainerStyle={{ padding: 12, gap: GAP, paddingTop: 4, paddingBottom: insets.bottom + 16 }}
-          ListEmptyComponent={
-            local ? (
-              <View style={s.emptyBox}>
-                <Ionicons name="folder-open-outline" size={48} color={c.textMuted} />
-                <Text style={s.emptyText}>Agrega tus propios cómics en CBZ, CBR o PDF</Text>
-                <Pressable style={s.importBtn} onPress={startImport} accessibilityRole="button">
-                  <Text style={s.importText}>Importar cómics</Text>
-                </Pressable>
-              </View>
-            ) : (
-            <Text style={s.empty}>
-              {isDefault
-                ? 'Toca el marcador en un cómic para guardarlo aquí.\nMantenlo presionado para elegir otras listas.'
-                : 'Esta lista está vacía. En un cómic, mantén presionado el marcador para agregarlo aquí.'}
+          ) : (local ? localLoading : !selected || isLoading) ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}>
+              {Array.from({ length: COLUMNS * 3 }).map((_, i) => (
+                <View key={i} style={{ width: tileWidth }}>
+                  <Skeleton style={s.cover} />
+                  <Skeleton style={[s.title, { height: 12, width: '70%' }]} />
+                </View>
+              ))}
+            </View>
+          ) : local ? (
+            <View style={s.emptyBox}>
+              <Ionicons name="folder-open-outline" size={48} color={c.textMuted} />
+              <Text style={s.emptyText}>Agrega tus propios cómics en CBZ, CBR o PDF</Text>
+              <Pressable style={s.importBtn} onPress={startImport} accessibilityRole="button">
+                <Text style={s.importText}>Importar cómics</Text>
+              </Pressable>
+            </View>
+          ) : (
+          <Text style={s.empty}>
+            {isDefault
+              ? 'Toca el marcador en un cómic para guardarlo aquí.\nMantenlo presionado para elegir otras listas.'
+              : 'Esta lista está vacía. En un cómic, mantén presionado el marcador para agregarlo aquí.'}
+          </Text>
+          )
+        }
+        renderItem={({ item }) => (
+          <Pressable
+            style={{ width: tileWidth }}
+            onPress={() => navigation.navigate('Series', { slug: item.slug, title: item.title })}
+            onLongPress={() => setEditing(true)}
+            disabled={editing}
+          >
+            <CoverImage uri={item.cover} style={s.cover} />
+            {!local && !editing && <SavedNewBadge slug={item.slug} />}
+            <Text style={s.title} numberOfLines={2}>
+              {item.title}
             </Text>
-            )
-          }
-          renderItem={({ item }) => (
-            <Pressable
-              style={{ width: tileWidth }}
-              onPress={() => navigation.navigate('Series', { slug: item.slug, title: item.title })}
-              onLongPress={() => setEditing(true)}
-              disabled={editing}
-            >
-              <CoverImage uri={item.cover} style={s.cover} />
-              <Text style={s.title} numberOfLines={2}>
-                {item.title}
-              </Text>
-              {editing && (
-                <Pressable
-                  style={s.remove}
-                  onPress={() =>
-                    local
-                      ? confirmDeleteLocal(item)
-                      : toggle.mutate({ tagId: selected.id, add: false, series: { seriesSlug: item.slug } })
-                  }
-                  accessibilityRole="button"
-                  accessibilityLabel={local ? `Eliminar ${item.title}` : `Quitar ${item.title} de ${selected.name}`}
-                >
-                  <View style={s.removeBadge}>
-                    <Ionicons name="close" size={18} color="#fff" />
-                  </View>
-                </Pressable>
-              )}
-            </Pressable>
-          )}
-        />
-      )}
+            {editing && (
+              <Pressable
+                style={s.remove}
+                onPress={() =>
+                  local
+                    ? confirmDeleteLocal(item)
+                    : toggle.mutate({ tagId: selected.id, add: false, series: { seriesSlug: item.slug } })
+                }
+                accessibilityRole="button"
+                accessibilityLabel={local ? `Eliminar ${item.title}` : `Quitar ${item.title} de ${selected.name}`}
+              >
+                <View style={s.removeBadge}>
+                  <Ionicons name="close" size={18} color="#fff" />
+                </View>
+              </Pressable>
+            )}
+          </Pressable>
+        )}
+      />
       {progress}
       {dialog && (
         <ListDialog tag={dialog.tag} onClose={() => setDialog(null)} onSaved={(tag) => select(tag.id)} />
@@ -261,6 +286,8 @@ export default function TagsScreen({ navigation }) {
 const makeStyles = (c) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: c.background },
+    header: { marginHorizontal: -12 }, // la fila y las listas llegan al borde de la pantalla
+    newIssues: { position: 'absolute', top: 6, left: 6 },
     newBtn: {
       flexDirection: 'row',
       alignItems: 'center',
