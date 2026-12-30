@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, Text, FlatList, Image, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { useKeepAwake } from 'expo-keep-awake';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -8,6 +9,8 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { chapterQuery, useMarkReadMutation, useTouchSeriesOpenMutation } from '../queries';
 import { useAuth, storage } from '../AuthContext';
 import ZoomablePage from '../ZoomablePage';
+import PageImage from '../PageImage';
+import { cascadeLayouts, cascadePosition } from '../readerMath';
 import PageTimeline from '../PageTimeline';
 import Skeleton from '../Skeleton';
 import { loadPage, savePage, saveLastChapterSlug } from '../readingProgress';
@@ -25,7 +28,13 @@ const lockOrientation = (landscape) =>
     landscape ? ScreenOrientation.OrientationLock.LANDSCAPE : ScreenOrientation.OrientationLock.PORTRAIT_UP
   ).catch(() => {}); // not supported everywhere (e.g. some web browsers); reading still works
 
+const PRELOAD_AHEAD = 6; // páginas que se bajan por adelantado
+const PRELOAD_BEHIND = 3; // y hacia atrás, por si se retomó a mitad del capítulo
+const TAP_SCROLL = 0.75; // fracción de pantalla que avanza un toque en cascada
+
 export default function ReaderScreen({ route, navigation }) {
+  // suppressDeactivateWarnings: en navegadores sin Wake Lock, desactivar lanza un error.
+  useKeepAwake(undefined, { suppressDeactivateWarnings: true });
   const { seriesSlug, seriesTitle, cover, chapters, index } = route.params;
   const { token } = useAuth();
   const insets = useSafeAreaInsets();
@@ -35,6 +44,10 @@ export default function ReaderScreen({ route, navigation }) {
   const markedRef = useRef(new Set());
   const listRef = useRef(null);
   const restoreItem = useRef(0);
+  const scrollY = useRef(0);
+  const reported = useRef({}); // última posición informada por la lista: { ci, page, done }
+  const preloaded = useRef(new Set());
+  const [ratios, setRatios] = useState({}); // uri -> alto/ancho real, a medida que cargan
   const [hint, setHint] = useState(true);
   const [size, setSize] = useState(null);
   const [mode, setMode] = useState('vertical');
@@ -69,6 +82,7 @@ export default function ReaderScreen({ route, navigation }) {
   const lastLoaded = index + loadedCount - 1;
   const canLoadMore = lastLoaded < chapters.length - 1 && !!results[loadedCount - 1]?.data;
   const loadNext = () => canLoadMore && setLoadedCount((c) => c + 1);
+  const saveRatio = (uri, ratio) => setRatios((r) => (r[uri] === ratio ? r : { ...r, [uri]: ratio }));
 
   useEffect(() => {
     storage.getItemAsync(MODE_KEY).then((m) => MODES[m] && setMode(m));
@@ -85,6 +99,7 @@ export default function ReaderScreen({ route, navigation }) {
     loadPage(storage, seriesSlug, chapters[index].slug).then((page) => {
       if (cancelled) return;
       restoreItem.current = page; // el capítulo inicial empieza en el elemento 0
+      reported.current = {};
       setCurrent({ ci: index, page });
       setResumedIndex(index);
     });
@@ -98,6 +113,25 @@ export default function ReaderScreen({ route, navigation }) {
   }, [index]);
 
   const currentChapter = chapters[current.ci];
+
+  // Baja y mide las páginas vecinas, también las del próximo capítulo si ya está en la lista. Tienen que
+  // medirse antes de entrar en pantalla: si una crece mientras se sube por ella, la lectura salta.
+  useEffect(() => {
+    if (resumedIndex !== index || !(current.ci in chapterStart)) return;
+    const at = chapterStart[current.ci] + current.page;
+    const ahead = items.slice(at, at + PRELOAD_AHEAD + 1);
+    const behind = items.slice(Math.max(at - PRELOAD_BEHIND, 0), at).reverse();
+    for (const { uri } of [...ahead, ...behind]) {
+      if (!uri || preloaded.current.has(uri)) continue;
+      preloaded.current.add(uri);
+      // Con callbacks y no con promesa: en web solo existe esta forma.
+      Image.getSize(
+        uri,
+        (width, height) => width > 0 && height > 0 && saveRatio(uri, height / width),
+        () => preloaded.current.delete(uri) // se intenta de nuevo más adelante; la página muestra su propio error
+      );
+    }
+  }, [current.ci, current.page, items.length, resumedIndex, index]);
 
   // El cartel de "tocá para avanzar/retroceder" aparece al abrir y cada vez que
   // cambia de modo, porque las zonas tocables son distintas en libro y cascada.
@@ -139,16 +173,17 @@ export default function ReaderScreen({ route, navigation }) {
     listRef.current?.scrollToIndex({ index: chapterStart[current.ci] + page, animated: false });
   };
 
-  const onViewableItemsChanged = useRef(({ viewableItems }) => {
-    const seen = viewableItems.find((v) => v.item?.type === 'page');
-    if (!seen) return;
-    const { ci, page, last } = seen.item;
+  // done: se vio el final del capítulo.
+  const reportPosition = ({ ci, page, done }) => {
+    const prev = reported.current;
+    if (prev.ci === ci && prev.page === page && prev.done === done) return;
+    reported.current = { ci, page, done };
     setCurrent({ ci, page });
-    savePage(storage, seriesSlug, chapters[ci].slug, page, last);
+    savePage(storage, seriesSlug, chapters[ci].slug, page, done);
     // Recién al ver la última página se cuenta el capítulo como leído (antes se
     // marcaba apenas se abría, así que el historial y "continuar" lo saltaban
     // aunque hubieran quedado hojas sin ver).
-    if (last && !markedRef.current.has(chapters[ci].slug)) {
+    if (done && !markedRef.current.has(chapters[ci].slug)) {
       markedRef.current.add(chapters[ci].slug);
       successFeedback();
       markReadMutation.mutate({
@@ -159,6 +194,12 @@ export default function ReaderScreen({ route, navigation }) {
         chapterTitle: chapters[ci].title,
       });
     }
+  };
+
+  // Solo modo libro; la cascada usa onCascadeScroll. FlatList exige que esta función no cambie.
+  const onViewableItemsChanged = useRef(({ viewableItems }) => {
+    const seen = viewableItems.find((v) => v.item?.type === 'page');
+    if (seen) reportPosition({ ci: seen.item.ci, page: seen.item.page, done: seen.item.last });
   }).current;
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 60 }).current;
 
@@ -166,7 +207,20 @@ export default function ReaderScreen({ route, navigation }) {
   const ready = items.length > 0 && size && resumedIndex === index;
   const failed = results[0]?.isError;
   const pageW = size?.width;
-  const pageH = paged ? size?.height : pageW * 1.5;
+  const pageH = size?.height;
+  const layouts = ready && !paged ? cascadeLayouts(items, ratios, pageW, pageH) : null;
+  const listKey = `${mode}-${index}-${pageW}`;
+  const initialItem = Math.min(restoreItem.current, items.length - 1);
+
+  // Al montar la lista arranca en initialItem: los toques avanzan desde ahí aunque aún no haya llegado un onScroll.
+  useEffect(() => {
+    if (layouts) scrollY.current = layouts[initialItem].offset;
+  }, [listKey, !layouts]);
+
+  const onCascadeScroll = (e) => {
+    scrollY.current = e.nativeEvent.contentOffset.y;
+    reportPosition(cascadePosition(items, layouts, scrollY.current, pageH));
+  };
   const total = pageCount(current.ci);
   // Book mode keeps pages clear of the camera cutout: on top in portrait, on a side in landscape.
   const wide = pageW > size?.height;
@@ -203,6 +257,7 @@ export default function ReaderScreen({ route, navigation }) {
   };
 
   const toggleControls = () => setControlsVisible((v) => !v);
+  const hideControls = () => setControlsVisible(false);
 
   // Las zonas de los costados (libro) o arriba/abajo (cascada) avanzan o retroceden;
   // el centro solo muestra/oculta los controles. EDGE es la fracción de cada lado.
@@ -216,6 +271,12 @@ export default function ReaderScreen({ route, navigation }) {
   };
 
   const turnPage = (dir) => {
+    hideControls();
+    if (!paged) {
+      const offset = Math.max(scrollY.current + dir * pageH * TAP_SCROLL, 0);
+      listRef.current?.scrollToOffset({ offset, animated: true });
+      return;
+    }
     const idx = Math.min(Math.max(currentItem() + dir, 0), items.length - 1);
     listRef.current?.scrollToIndex({ index: idx, animated: true });
   };
@@ -232,7 +293,7 @@ export default function ReaderScreen({ route, navigation }) {
   // un ZoomablePage más abajo, para que el pellizco agrande todas las páginas juntas.
   const list = (
     <FlatList
-      key={`${mode}-${index}-${pageW}`}
+      key={listKey}
       ref={listRef}
       data={items}
       horizontal={paged}
@@ -241,13 +302,15 @@ export default function ReaderScreen({ route, navigation }) {
       // el arrastre vertical (ver scrollAxis) para no quedar atrapado sin poder bajar.
       scrollEnabled={paged ? !zoomed : true}
       showsHorizontalScrollIndicator={false}
-      initialScrollIndex={Math.min(restoreItem.current, items.length - 1)}
-      getItemLayout={(_, i) => {
-        const length = paged ? pageW : pageH;
-        return { length, offset: length * i, index: i };
-      }}
+      initialScrollIndex={initialItem}
+      getItemLayout={(_, i) => (paged ? { length: pageW, offset: pageW * i, index: i } : layouts[i])}
+      // Cuando una página de más arriba toma su alto real, lo que se está leyendo no se mueve.
+      maintainVisibleContentPosition={paged ? undefined : { minIndexForVisible: 0 }}
+      onScroll={paged ? undefined : onCascadeScroll}
+      scrollEventThrottle={32}
+      onScrollBeginDrag={hideControls}
       keyExtractor={(item) => `${item.ci}-${item.type}-${item.page ?? ''}`}
-      onViewableItemsChanged={onViewableItemsChanged}
+      onViewableItemsChanged={paged ? onViewableItemsChanged : undefined}
       viewabilityConfig={viewabilityConfig}
       onEndReached={loadNext}
       onEndReachedThreshold={3}
@@ -257,10 +320,14 @@ export default function ReaderScreen({ route, navigation }) {
           renderEndCard(item.ci)
         ) : paged ? (
           <ZoomablePage width={pageW} height={pageH} insetX={insetX} insetY={insetY} onTap={onPageTap} onZoomChange={setZoomed}>
-            <Image source={{ uri: item.uri }} resizeMode="contain" style={{ width: '100%', height: '100%' }} />
+            <PageImage uri={item.uri} onRatio={saveRatio} style={{ width: '100%', height: '100%' }} />
           </ZoomablePage>
         ) : (
-          <Image source={{ uri: item.uri }} resizeMode="contain" style={{ width: pageW, height: pageH }} />
+          <PageImage
+            uri={item.uri}
+            onRatio={saveRatio}
+            style={{ width: pageW, height: layouts[chapterStart[item.ci] + item.page].length }}
+          />
         )
       }
     />
