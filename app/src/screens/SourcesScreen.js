@@ -23,7 +23,7 @@ export default function SourcesScreen() {
         })}
       />
       <Hint>
-        Elegí una, las dos, o ninguna. Lo que actives acá es lo que vas a ver en Explorar; sin ninguna
+        Elige una, las dos, o ninguna. Lo que actives aquí es lo que vas a ver en Explorar; sin ninguna
         activa, Explorar te va a pedir que elijas.
       </Hint>
     </SettingsPage>

@@ -62,7 +62,7 @@ export default function DownloadsScreen({ navigation }) {
         isLoading ? (
           <RowSkeleton />
         ) : (
-          <Text style={styles.empty}>Todavía no descargaste ningún capítulo.</Text>
+          <Text style={styles.empty}>Todavía no has descargado ningún capítulo.</Text>
         )
       }
       renderItem={({ item }) => (

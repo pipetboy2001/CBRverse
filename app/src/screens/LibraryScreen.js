@@ -51,7 +51,7 @@ function HistoryRow({ item, navigation }) {
 
   // Solo borra del historial (leídos y "abierta"); el cómic y lo descargado quedan igual.
   const remove = () => {
-    Alert.alert('Borrar del historial', `"${item.title}" ya no va a aparecer acá.`, [
+    Alert.alert('Borrar del historial', `"${item.title}" ya no va a aparecer aquí.`, [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Borrar', style: 'destructive', onPress: () => removeMutation.mutate(item.slug) },
     ]);

@@ -186,7 +186,7 @@ export default function CatalogScreen({ navigation }) {
     return (
       <View style={[styles.container, styles.onboarding]}>
         <Ionicons name="compass-outline" size={40} color={c.textMuted} />
-        <Text style={styles.empty}>Elegí tus fuentes para empezar a explorar cómics.</Text>
+        <Text style={styles.empty}>Elige tus fuentes para empezar a explorar cómics.</Text>
         <Pressable style={styles.onboardingBtn} onPress={() => navigation.navigate('Sources')}>
           <Text style={styles.onboardingBtnText}>Elegir fuentes</Text>
         </Pressable>
@@ -267,7 +267,7 @@ export default function CatalogScreen({ navigation }) {
             isError ? (
               <View style={styles.onboarding}>
                 <Ionicons name="cloud-offline-outline" size={32} color={c.textMuted} />
-                <Text style={styles.empty}>No se pudo cargar el catálogo. Revisá tu conexión.</Text>
+                <Text style={styles.empty}>No se pudo cargar el catálogo. Revisa tu conexión.</Text>
                 <Pressable style={styles.onboardingBtn} onPress={refetch}>
                   <Text style={styles.onboardingBtnText}>Reintentar</Text>
                 </Pressable>

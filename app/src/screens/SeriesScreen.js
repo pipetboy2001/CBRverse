@@ -403,7 +403,7 @@ export default function SeriesScreen({ route, navigation }) {
     return (
       <View style={[styles.container, styles.errorBox]}>
         <Ionicons name="cloud-offline-outline" size={32} color={c.textMuted} />
-        <Text style={styles.empty}>No se pudo cargar la serie. Revisá tu conexión.</Text>
+        <Text style={styles.empty}>No se pudo cargar la serie. Revisa tu conexión.</Text>
         <Pressable style={styles.retryBtn} onPress={refetch}>
           <Text style={styles.retryBtnText}>Reintentar</Text>
         </Pressable>
