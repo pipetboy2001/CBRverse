@@ -5,6 +5,7 @@ import {
   TextInput,
   FlatList,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   ActivityIndicator,
@@ -53,14 +54,24 @@ const ORDERS_BY_SOURCE = {
 const TILE_TARGET_WIDTH = 150;
 const TILE_MAX_WIDTH = 200;
 
-// Dropdown with one active option, `top` px below the top of the screen.
-function OptionMenu({ visible, onClose, options, value, onSelect, top }) {
+// Dropdown with one active option, at the `top` given by measureMenuTop; null: closed.
+function OptionMenu({ onClose, options, value, onSelect, top }) {
+  const insets = useSafeAreaInsets();
+  // En Android measureInWindow descuenta la barra de estado, y este Modal empieza detrás de ella.
+  const offset = Platform.OS === 'android' ? insets.top : 0;
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+    <Modal
+      visible={top !== null}
+      animationType="fade"
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
       <Pressable style={styles.menuBackdrop} onPress={onClose} />
-      <View style={[styles.menuSheet, { top }]}>
+      <View style={[styles.menuSheet, { top: top + offset }]}>
         {options.map((opt) => {
           const active = value === opt.key;
           return (
@@ -85,11 +96,15 @@ function OptionMenu({ visible, onClose, options, value, onSelect, top }) {
   );
 }
 
-function SourceHeaderButton({ label, icon, onPress }) {
+// Un menú se abre justo debajo del botón que lo muestra.
+const measureMenuTop = (ref, onTop) => ref.current.measureInWindow((x, y, w, h) => onTop(y + h + 6));
+
+function SourceHeaderButton({ label, icon, onOpen }) {
+  const ref = useRef(null);
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
   return (
-    <Pressable onPress={onPress} style={styles.headerBtn} hitSlop={8}>
+    <Pressable ref={ref} onPress={() => measureMenuTop(ref, onOpen)} style={styles.headerBtn} hitSlop={8}>
       <Ionicons name={icon} size={14} color={c.text} />
       <Text style={styles.headerBtnText}>{label}</Text>
       <Ionicons name="chevron-down" size={14} color={c.text} />
@@ -124,17 +139,17 @@ export default function CatalogScreen({ navigation }) {
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [filter, setFilter] = useState('');
-  const [filterMenuTop, setFilterMenuTop] = useState(null); // null: cerrado
+  const [filterMenuTop, setFilterMenuTop] = useState(null);
   const [order, setOrder] = useState('latest');
   const filterBtnRef = useRef(null);
   const [page, setPage] = useState(1);
   const { enabled: enabledSources, loaded: sourcesLoaded } = useSources();
   const [source, setSource] = useState(null);
-  const [sourceMenuVisible, setSourceMenuVisible] = useState(false);
+  const [sourceMenuTop, setSourceMenuTop] = useState(null);
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
 
-  // Keep the active source valid as the enabled set loads or changes in Configuración.
+  // Keep the active source valid as the enabled set loads or changes in Ajustes.
   useEffect(() => {
     if (enabledSources.length && !enabledSources.includes(source)) {
       setSource(enabledSources[0]);
@@ -151,7 +166,7 @@ export default function CatalogScreen({ navigation }) {
               <SourceHeaderButton
                 label={SOURCES[source]?.label ?? ''}
                 icon={SOURCES[source]?.icon}
-                onPress={() => setSourceMenuVisible(true)}
+                onOpen={setSourceMenuTop}
               />
             )
           : undefined,
@@ -186,7 +201,7 @@ export default function CatalogScreen({ navigation }) {
     return (
       <View style={[styles.container, styles.onboarding]}>
         <Ionicons name="compass-outline" size={40} color={c.textMuted} />
-        <Text style={styles.empty}>Elegí tus fuentes para empezar a explorar cómics.</Text>
+        <Text style={styles.empty}>Elige tus fuentes para empezar a explorar cómics.</Text>
         <Pressable style={styles.onboardingBtn} onPress={() => navigation.navigate('Sources')}>
           <Text style={styles.onboardingBtnText}>Elegir fuentes</Text>
         </Pressable>
@@ -217,7 +232,7 @@ export default function CatalogScreen({ navigation }) {
         {source && (
           <Pressable
             ref={filterBtnRef}
-            onPress={() => filterBtnRef.current.measureInWindow((x, y, w, h) => setFilterMenuTop(y + h + 6))}
+            onPress={() => measureMenuTop(filterBtnRef, setFilterMenuTop)}
             style={[styles.filterBtn, activeFilter && styles.filterBtnActive]}
             accessibilityRole="button"
             accessibilityLabel={activeFilter ? `Filtro: ${activeFilter}` : 'Filtrar por editorial'}
@@ -258,7 +273,7 @@ export default function CatalogScreen({ navigation }) {
         <FlatList
           data={items}
           keyExtractor={(item) => item.slug}
-          key={`${numColumns}-${filter}-${source}-${order}`} // back to the top when any of them changes
+          key={`${numColumns}-${filter}-${source}-${order}-${page}`} // back to the top when any of them changes
           numColumns={numColumns}
           contentContainerStyle={{ padding: 8, paddingBottom: insets.bottom + 16, alignItems: 'center' }}
           columnWrapperStyle={{ width: tileWidth * numColumns }} // una última fila incompleta queda a la izquierda
@@ -267,7 +282,7 @@ export default function CatalogScreen({ navigation }) {
             isError ? (
               <View style={styles.onboarding}>
                 <Ionicons name="cloud-offline-outline" size={32} color={c.textMuted} />
-                <Text style={styles.empty}>No se pudo cargar el catálogo. Revisá tu conexión.</Text>
+                <Text style={styles.empty}>No se pudo cargar el catálogo. Revisa tu conexión.</Text>
                 <Pressable style={styles.onboardingBtn} onPress={refetch}>
                   <Text style={styles.onboardingBtnText}>Reintentar</Text>
                 </Pressable>
@@ -319,7 +334,6 @@ export default function CatalogScreen({ navigation }) {
         />
       )}
       <OptionMenu
-        visible={filterMenuTop !== null}
         top={filterMenuTop}
         onClose={() => setFilterMenuTop(null)}
         options={FILTERS_BY_SOURCE[source] ?? []}
@@ -331,9 +345,8 @@ export default function CatalogScreen({ navigation }) {
         }}
       />
       <OptionMenu
-        visible={sourceMenuVisible}
-        top={96}
-        onClose={() => setSourceMenuVisible(false)}
+        top={sourceMenuTop}
+        onClose={() => setSourceMenuTop(null)}
         options={enabledSources.map((key) => ({ key, label: SOURCES[key].label, icon: SOURCES[key].icon }))}
         value={source}
         onSelect={(s) => {

@@ -31,6 +31,7 @@ import {
 } from '../queries';
 import { useAuth, storage } from '../AuthContext';
 import { isLocal } from '../localComics';
+import { releaseLabel } from '../issueLabels';
 import { useStartFollowing } from '../useSavedSeries';
 import { getDownloadedChapterSlugs, deleteDownloadedChapter } from '../downloads';
 import { loadLastChapterSlug } from '../readingProgress';
@@ -247,7 +248,9 @@ function SeriesHeader({
           <Text style={styles.downloadAllText}>
             {bulkDownloading
               ? `Descargando ${bulkProgress?.done ?? 0}/${bulkProgress?.total ?? pendingDownloadCount}...`
-              : `Descargar ${pendingDownloadCount} ${pendingDownloadCount === 1 ? 'pendiente' : 'pendientes'}`}
+              : series.chapters.length === 1
+                ? 'Descargar'
+                : `Descargar ${pendingDownloadCount} ${pendingDownloadCount === 1 ? 'pendiente' : 'pendientes'}`}
           </Text>
         </Pressable>
       )}
@@ -403,7 +406,7 @@ export default function SeriesScreen({ route, navigation }) {
     return (
       <View style={[styles.container, styles.errorBox]}>
         <Ionicons name="cloud-offline-outline" size={32} color={c.textMuted} />
-        <Text style={styles.empty}>No se pudo cargar la serie. Revisá tu conexión.</Text>
+        <Text style={styles.empty}>No se pudo cargar la serie. Revisa tu conexión.</Text>
         <Pressable style={styles.retryBtn} onPress={refetch}>
           <Text style={styles.retryBtnText}>Reintentar</Text>
         </Pressable>
@@ -474,7 +477,8 @@ export default function SeriesScreen({ route, navigation }) {
             <Pressable style={styles.chapterRow} onPress={() => openChapter(index)}>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.chapterTitle, isRead && styles.read]}>{item.title}</Text>
-                <Text style={styles.chapterDate}>{item.date}</Text>
+                {/* Los cómics locales traen acá la cantidad de páginas, que se muestra tal cual. */}
+                {!!item.date && <Text style={styles.chapterDate}>{releaseLabel(item.date) || item.date}</Text>}
               </View>
               <DownloadButton
                 series={series}

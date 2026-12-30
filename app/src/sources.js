@@ -12,7 +12,7 @@ export const SOURCES = {
 };
 
 // enabled === [] means the user never configured this (first run): Explorar
-// should point them at Configuración instead of silently picking one for them.
+// should point them at Ajustes instead of silently picking one for them.
 export function useSources() {
   const [enabled, setEnabled] = useState(null);
   useFocusEffect(

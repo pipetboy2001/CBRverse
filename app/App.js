@@ -1,3 +1,4 @@
+import { Platform, Pressable } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -30,11 +31,23 @@ const TAB_ICONS = {
   Biblioteca: 'library',
   Historial: 'time',
   Explorar: 'compass',
-  Configuracion: 'settings',
+  Ajustes: 'settings',
 };
 
+// React Navigation no deja elegir el color de la onda de Android y el suyo es muy oscuro para llenar todo el
+// botón. Translúcido, para que sirva en todos los temas. En iOS y web no hay onda: se usa el botón original.
+const tabButton = (dark) =>
+  Platform.OS === 'android'
+    ? ({ hoverEffect, pressOpacity, android_ripple, ...props }) => (
+        <Pressable
+          {...props}
+          android_ripple={{ ...android_ripple, color: dark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.1)' }}
+        />
+      )
+    : undefined;
+
 function MainTabs() {
-  const { colors: c } = useTheme();
+  const { colors: c, dark } = useTheme();
   return (
     <>
       <Tab.Navigator
@@ -47,6 +60,7 @@ function MainTabs() {
           tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
           // La onda de Android al tocar es un círculo que se sale del botón: se recorta a un rectángulo redondeado.
           tabBarItemStyle: { paddingHorizontal: 0, borderRadius: 16, overflow: 'hidden' },
+          tabBarButton: tabButton(dark),
           headerStyle: { backgroundColor: c.background },
           headerTitleAlign: 'left',
           headerTitle: ({ children }) => <BrandTitle section={children} />,
@@ -59,11 +73,7 @@ function MainTabs() {
         <Tab.Screen name="Biblioteca" component={TagsScreen} options={{ title: 'Biblioteca' }} />
         <Tab.Screen name="Historial" component={LibraryScreen} options={{ title: 'Historial' }} />
         <Tab.Screen name="Explorar" component={CatalogScreen} options={{ tabBarLabel: 'Explorar' }} />
-        <Tab.Screen
-          name="Configuracion"
-          component={SettingsScreen}
-          options={{ title: 'Configuración', tabBarLabel: 'Ajustes' }}
-        />
+        <Tab.Screen name="Ajustes" component={SettingsScreen} />
       </Tab.Navigator>
       <UpdateNotice />
     </>

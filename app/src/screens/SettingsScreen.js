@@ -17,7 +17,7 @@ export default function SettingsScreen({ navigation }) {
   const { enabled: enabledSources } = useSources();
   const sourcesDetail = enabledSources.length
     ? enabledSources.map((k) => SOURCES[k].label).join(' y ')
-    : 'Elegí tus fuentes';
+    : 'Elige tus fuentes';
   const { data: downloads = [] } = useDownloadsQuery();
   const downloadsCount = downloads.reduce((sum, s) => sum + s.chapters.length, 0);
   const downloadsDetail = downloadsCount
