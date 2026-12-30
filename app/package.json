@@ -1,6 +1,6 @@
 {
   "name": "cbrverse",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "main": "index.js",
   "dependencies": {
     "@expo/metro-runtime": "~58.0.18",
