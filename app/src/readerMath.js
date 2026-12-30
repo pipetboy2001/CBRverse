@@ -32,5 +32,13 @@ export function cascadePosition(items, layouts, scrollY, viewHeight) {
   return { ci, page, done: end <= scrollY + viewHeight + 1 }; // +1: el scroll llega con decimales
 }
 
+// Arrastre vertical con zoom en cascada: `dy` (en pantalla) mueve la lista, que está escalada, y lo que sobra
+// al llegar a un extremo desplaza la vista; si no, el borde de la primera y la última página no se alcanza.
+export function panScroll(dy, { scroll, y, scale }, maxScroll) {
+  const wanted = scroll - dy / scale;
+  const next = Math.min(Math.max(wanted, 0), maxScroll);
+  return { scroll: next, y: y + (next - wanted) * scale };
+}
+
 // Desplazamiento (en un eje, desde el centro) para que lo que estaba bajo `from` quede bajo `to` al cambiar la escala.
 export const focalOffset = (from, to, offset, scale, nextScale) => to - ((from - offset) * nextScale) / scale;
