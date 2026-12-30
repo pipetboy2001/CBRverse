@@ -1,14 +1,39 @@
+import { useEffect } from 'react';
+import { AppState, Platform } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from './api';
 import { LOCAL_SUPPORTED, deleteLocalSeries, isLocal, listLocal } from './localComics';
 import { listDownloads, deleteDownloadedSeries } from './downloads';
+
+// Último release publicado: se pide al abrir la app y al volver a ella. Solo en Android, donde se instala
+// el APK del release. staleTime: GitHub limita las consultas sin cuenta a 60 por hora por IP.
+export function useLatestReleaseQuery() {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') queryClient.refetchQueries({ queryKey: ['latestRelease'], type: 'active', stale: true });
+    });
+    return () => sub.remove();
+  }, [queryClient]);
+  return useQuery({
+    queryKey: ['latestRelease'],
+    queryFn: api.getLatestRelease,
+    enabled: Platform.OS === 'android',
+    staleTime: 15 * 60 * 1000,
+  });
+}
 
 export function useCatalogQuery(q, page, filter, source, order) {
   return useQuery({
     queryKey: ['catalog', q, page, filter, source, order],
     queryFn: () => api.getCatalog(q, page, filter, source, order),
     enabled: !!source,
-    placeholderData: (previousData) => previousData,
+    // Al cambiar de filtro u orden sigue a la vista lo anterior; al cambiar de página o de fuente no, porque
+    // parecería lo nuevo.
+    placeholderData: (previousData, previousQuery) => {
+      const [, , previousPage, , previousSource] = previousQuery?.queryKey ?? [];
+      return previousPage === page && previousSource === source ? previousData : undefined;
+    },
   });
 }
 
@@ -106,7 +131,7 @@ export function useDownloadChapterMutation() {
   });
 }
 
-// Para la pantalla de Configuración > Descargas.
+// Para la pantalla de Ajustes > Descargas.
 export function useDownloadsQuery() {
   return useQuery({ queryKey: ['downloads'], queryFn: listDownloads });
 }

@@ -4,7 +4,7 @@ import { useThemedStyles, useTheme } from './theme';
 
 // Centered form dialog. fields: [{ key, label, error?, ...TextInput props }]; the first one gets focus.
 export default function Dialog({
-  visible, title, message, fields, error, confirmLabel, danger, disabled, onConfirm, onClose,
+  visible, title, message, fields = [], error, confirmLabel, cancelLabel = 'Cancelar', danger, disabled, onConfirm, onClose,
 }) {
   const inputs = useRef([]);
   const { colors: c } = useTheme();
@@ -51,7 +51,7 @@ export default function Dialog({
           {error && <Text style={s.error}>{error}</Text>}
           <View style={s.actions}>
             <Pressable style={s.btn} onPress={onClose} accessibilityRole="button">
-              <Text style={s.cancelText}>Cancelar</Text>
+              <Text style={s.cancelText}>{cancelLabel}</Text>
             </Pressable>
             <Pressable
               style={[s.btn, danger ? s.danger : s.confirm, disabled && { opacity: 0.4 }]}

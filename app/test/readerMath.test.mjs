@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { cascadeLayouts, cascadePosition, focalOffset } from '../src/readerMath.js';
+import { cascadeLayouts, cascadePosition, focalOffset, panScroll } from '../src/readerMath.js';
 
 const chapter = (ci, pages) => [
   ...Array.from({ length: pages }, (_, page) => ({
@@ -38,6 +38,13 @@ test('resuming at any page reports that page, even when several fit on screen', 
 test('layouts are contiguous and use the real height once known', () => {
   const layouts = cascadeLayouts(chapter(0, 2), { '0/0': 5 }, 400, 800);
   assert.deepStrictEqual(layouts.map((l) => [l.offset, l.length]), [[0, 2000], [2000, 600], [2600, 800]]);
+});
+
+test('zoomed drag follows the finger and reaches past both ends of the list', () => {
+  const start = { scroll: 100, y: 0, scale: 2 };
+  assert.deepStrictEqual(panScroll(-50, start, 1000), { scroll: 125, y: 0 });
+  assert.deepStrictEqual(panScroll(300, start, 1000), { scroll: 0, y: 100 }); // 200 px de lista + 100 de vista
+  assert.deepStrictEqual(panScroll(-2000, start, 1000), { scroll: 1000, y: -200 });
 });
 
 test('zoom keeps the touched point in place', () => {

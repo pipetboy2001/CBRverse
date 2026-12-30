@@ -15,7 +15,7 @@
     "prepare": "lefthook install || true"
   },
   "dependencies": {
-    "bootstrap": "^5.3.7",
+    "bootstrap": "^5.3.9",
     "bootstrap-icons": "^1.13.2",
     "pdfjs-dist": "^6.5.438",
     "react": "^18.3.1",
@@ -24,12 +24,12 @@
   "devDependencies": {
     "@commitlint/cli": "^21.2.4",
     "@commitlint/config-conventional": "^21.2.4",
-    "@eslint/js": "^9.9.0",
+    "@eslint/js": "^9.39.5",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
-    "@vitejs/plugin-react": "^4.3.1",
-    "eslint": "^9.9.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "eslint": "^9.39.5",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.4.9",
@@ -37,8 +37,8 @@
     "jsdom": "^31.0.1",
     "lefthook": "^2.2.2",
     "typescript": "^5.5.3",
-    "typescript-eslint": "^8.0.1",
-    "vite": "^7.3.8",
+    "typescript-eslint": "^8.79.0",
+    "vite": "^8.4.6",
     "vitest": "^5.1.0"
   }
 }

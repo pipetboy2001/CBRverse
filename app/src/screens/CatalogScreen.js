@@ -5,6 +5,7 @@ import {
   TextInput,
   FlatList,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   ActivityIndicator,
@@ -42,23 +43,35 @@ const FILTERS_BY_SOURCE = {
   ],
 };
 
-// Solo marmota deja elegir el orden; megabanana no publica por número, siempre van primero sus series nuevas.
-const ORDERS = [
-  { key: 'latest', label: 'Recientes' },
-  { key: 'new-manga', label: 'Series nuevas' },
-];
+// Solo marmota deja elegir el orden. megabanana no publica por número y siempre da primero sus series nuevas:
+// se muestra esa única opción para que se sepa qué se está viendo.
+const NEW_SERIES = { key: 'new-manga', label: 'Series nuevas' };
+const ORDERS_BY_SOURCE = {
+  marmota: [{ key: 'latest', label: 'Recientes' }, NEW_SERIES],
+  megabanana: [NEW_SERIES],
+};
 
 const TILE_TARGET_WIDTH = 150;
 const TILE_MAX_WIDTH = 200;
 
-// Dropdown with one active option, `top` px below the top of the screen.
-function OptionMenu({ visible, onClose, options, value, onSelect, top }) {
+// Dropdown with one active option, at the `top` given by measureMenuTop; null: closed.
+function OptionMenu({ onClose, options, value, onSelect, top }) {
+  const insets = useSafeAreaInsets();
+  // En Android measureInWindow descuenta la barra de estado, y este Modal empieza detrás de ella.
+  const offset = Platform.OS === 'android' ? insets.top : 0;
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+    <Modal
+      visible={top !== null}
+      animationType="fade"
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
       <Pressable style={styles.menuBackdrop} onPress={onClose} />
-      <View style={[styles.menuSheet, { top }]}>
+      <View style={[styles.menuSheet, { top: top + offset }]}>
         {options.map((opt) => {
           const active = value === opt.key;
           return (
@@ -83,11 +96,15 @@ function OptionMenu({ visible, onClose, options, value, onSelect, top }) {
   );
 }
 
-function SourceHeaderButton({ label, icon, onPress }) {
+// Un menú se abre justo debajo del botón que lo muestra.
+const measureMenuTop = (ref, onTop) => ref.current.measureInWindow((x, y, w, h) => onTop(y + h + 6));
+
+function SourceHeaderButton({ label, icon, onOpen }) {
+  const ref = useRef(null);
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
   return (
-    <Pressable onPress={onPress} style={styles.headerBtn} hitSlop={8}>
+    <Pressable ref={ref} onPress={() => measureMenuTop(ref, onOpen)} style={styles.headerBtn} hitSlop={8}>
       <Ionicons name={icon} size={14} color={c.text} />
       <Text style={styles.headerBtnText}>{label}</Text>
       <Ionicons name="chevron-down" size={14} color={c.text} />
@@ -95,12 +112,12 @@ function SourceHeaderButton({ label, icon, onPress }) {
   );
 }
 
-function OrderTabs({ value, onChange }) {
+function OrderTabs({ options, value, onChange }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.orders} accessibilityRole="tablist">
-      {ORDERS.map((o) => {
-        const active = o.key === value;
+      {options.map((o) => {
+        const active = options.length === 1 || o.key === value;
         return (
           <Pressable
             key={o.key}
@@ -122,17 +139,17 @@ export default function CatalogScreen({ navigation }) {
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [filter, setFilter] = useState('');
-  const [filterMenuTop, setFilterMenuTop] = useState(null); // null: cerrado
-  const [order, setOrder] = useState(ORDERS[0].key);
+  const [filterMenuTop, setFilterMenuTop] = useState(null);
+  const [order, setOrder] = useState('latest');
   const filterBtnRef = useRef(null);
   const [page, setPage] = useState(1);
   const { enabled: enabledSources, loaded: sourcesLoaded } = useSources();
   const [source, setSource] = useState(null);
-  const [sourceMenuVisible, setSourceMenuVisible] = useState(false);
+  const [sourceMenuTop, setSourceMenuTop] = useState(null);
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
 
-  // Keep the active source valid as the enabled set loads or changes in Configuración.
+  // Keep the active source valid as the enabled set loads or changes in Ajustes.
   useEffect(() => {
     if (enabledSources.length && !enabledSources.includes(source)) {
       setSource(enabledSources[0]);
@@ -149,7 +166,7 @@ export default function CatalogScreen({ navigation }) {
               <SourceHeaderButton
                 label={SOURCES[source]?.label ?? ''}
                 icon={SOURCES[source]?.icon}
-                onPress={() => setSourceMenuVisible(true)}
+                onOpen={setSourceMenuTop}
               />
             )
           : undefined,
@@ -157,8 +174,8 @@ export default function CatalogScreen({ navigation }) {
   }, [navigation, enabledSources, source]);
 
   const { data, isLoading, isFetching, isError, refetch } = useCatalogQuery(submittedQuery, page, filter, source, order);
-  const canOrder = source === 'marmota' && !submittedQuery; // una búsqueda va por relevancia
-  const showLatest = canOrder && order === 'latest';
+  const orders = !submittedQuery && ORDERS_BY_SOURCE[source]; // una búsqueda va por relevancia
+  const showLatest = source === 'marmota' && orders && order === 'latest'; // megabanana no informa el último número
   const activeFilter = filter && FILTERS_BY_SOURCE[source]?.find((f) => f.key === filter)?.label;
   const items = data?.items ?? [];
   const hasNext = data?.hasNext ?? false;
@@ -184,7 +201,7 @@ export default function CatalogScreen({ navigation }) {
     return (
       <View style={[styles.container, styles.onboarding]}>
         <Ionicons name="compass-outline" size={40} color={c.textMuted} />
-        <Text style={styles.empty}>Elegí tus fuentes para empezar a explorar cómics.</Text>
+        <Text style={styles.empty}>Elige tus fuentes para empezar a explorar cómics.</Text>
         <Pressable style={styles.onboardingBtn} onPress={() => navigation.navigate('Sources')}>
           <Text style={styles.onboardingBtnText}>Elegir fuentes</Text>
         </Pressable>
@@ -215,7 +232,7 @@ export default function CatalogScreen({ navigation }) {
         {source && (
           <Pressable
             ref={filterBtnRef}
-            onPress={() => filterBtnRef.current.measureInWindow((x, y, w, h) => setFilterMenuTop(y + h + 6))}
+            onPress={() => measureMenuTop(filterBtnRef, setFilterMenuTop)}
             style={[styles.filterBtn, activeFilter && styles.filterBtnActive]}
             accessibilityRole="button"
             accessibilityLabel={activeFilter ? `Filtro: ${activeFilter}` : 'Filtrar por editorial'}
@@ -225,10 +242,12 @@ export default function CatalogScreen({ navigation }) {
           </Pressable>
         )}
       </View>
-      {canOrder && (
+      {orders && (
         <OrderTabs
+          options={orders}
           value={order}
           onChange={(o) => {
+            if (orders.length === 1) return; // no pisa el orden elegido en la otra fuente
             setOrder(o);
             setPage(1);
           }}
@@ -237,10 +256,16 @@ export default function CatalogScreen({ navigation }) {
 
       {isLoading ? (
         <View style={styles.skeletonGrid}>
-          {Array.from({ length: numColumns * 3 }).map((_, i) => (
-            <View key={i} style={[styles.card, { width: tileWidth }]}>
-              <Skeleton style={styles.cover} />
-              <Skeleton style={[styles.title, styles.skeletonTitle]} />
+          {/* Por filas y sin flexWrap, igual que la FlatList: dos tarjetas pueden medir algo más que el ancho. */}
+          {[0, 1, 2].map((row) => (
+            <View key={row} style={styles.skeletonRow}>
+              {Array.from({ length: numColumns }, (_, i) => (
+                <View key={i} style={[styles.card, { width: tileWidth }]}>
+                  <Skeleton style={styles.cover} />
+                  <Skeleton style={styles.skeletonTitle} />
+                  {showLatest && <Skeleton style={styles.skeletonLatest} />}
+                </View>
+              ))}
             </View>
           ))}
         </View>
@@ -248,16 +273,16 @@ export default function CatalogScreen({ navigation }) {
         <FlatList
           data={items}
           keyExtractor={(item) => item.slug}
-          key={`${numColumns}-${filter}-${source}-${order}`} // back to the top when any of them changes
+          key={`${numColumns}-${filter}-${source}-${order}-${page}`} // back to the top when any of them changes
           numColumns={numColumns}
           contentContainerStyle={{ padding: 8, paddingBottom: insets.bottom + 16, alignItems: 'center' }}
-          columnWrapperStyle={{ justifyContent: 'flex-start' }}
+          columnWrapperStyle={{ width: tileWidth * numColumns }} // una última fila incompleta queda a la izquierda
           refreshControl={<RefreshControl refreshing={isFetching && !isLoading} onRefresh={refetch} tintColor={c.text} />}
           ListEmptyComponent={
             isError ? (
               <View style={styles.onboarding}>
                 <Ionicons name="cloud-offline-outline" size={32} color={c.textMuted} />
-                <Text style={styles.empty}>No se pudo cargar el catálogo. Revisá tu conexión.</Text>
+                <Text style={styles.empty}>No se pudo cargar el catálogo. Revisa tu conexión.</Text>
                 <Pressable style={styles.onboardingBtn} onPress={refetch}>
                   <Text style={styles.onboardingBtnText}>Reintentar</Text>
                 </Pressable>
@@ -271,7 +296,10 @@ export default function CatalogScreen({ navigation }) {
               style={[styles.card, { width: tileWidth }]}
               onPress={() => navigation.navigate('Series', { slug: item.slug, title: item.title })}
             >
-              <CoverImage uri={item.cover} style={styles.cover} resizeMode="cover" />
+              {/* El fondo queda a la vista mientras baja la portada; si no, al irse el skeleton habría un hueco. */}
+              <View style={styles.cover}>
+                <CoverImage uri={item.cover} style={StyleSheet.absoluteFill} resizeMode="cover" />
+              </View>
               <Text style={styles.title} numberOfLines={2}>
                 {item.title}
               </Text>
@@ -283,11 +311,11 @@ export default function CatalogScreen({ navigation }) {
             </Pressable>
           )}
           ListFooterComponent={
-            <View style={styles.pager}>
+            (page > 1 || hasNext) && <View style={styles.pager}>
               <Pressable
                 disabled={page <= 1}
                 onPress={() => setPage((p) => p - 1)}
-                style={[styles.pagerBtn, page <= 1 && styles.pagerBtnDisabled]}
+                style={[styles.pagerBtn, page <= 1 && styles.pagerBtnHidden]}
               >
                 <Text style={styles.pagerText}>Anterior</Text>
               </Pressable>
@@ -297,7 +325,7 @@ export default function CatalogScreen({ navigation }) {
               <Pressable
                 disabled={!hasNext}
                 onPress={() => setPage((p) => p + 1)}
-                style={[styles.pagerBtn, !hasNext && styles.pagerBtnDisabled]}
+                style={[styles.pagerBtn, !hasNext && styles.pagerBtnHidden]}
               >
                 <Text style={styles.pagerText}>Siguiente</Text>
               </Pressable>
@@ -306,7 +334,6 @@ export default function CatalogScreen({ navigation }) {
         />
       )}
       <OptionMenu
-        visible={filterMenuTop !== null}
         top={filterMenuTop}
         onClose={() => setFilterMenuTop(null)}
         options={FILTERS_BY_SOURCE[source] ?? []}
@@ -318,9 +345,8 @@ export default function CatalogScreen({ navigation }) {
         }}
       />
       <OptionMenu
-        visible={sourceMenuVisible}
-        top={96}
-        onClose={() => setSourceMenuVisible(false)}
+        top={sourceMenuTop}
+        onClose={() => setSourceMenuTop(null)}
         options={enabledSources.map((key) => ({ key, label: SOURCES[key].label, icon: SOURCES[key].icon }))}
         value={source}
         onSelect={(s) => {
@@ -408,10 +434,13 @@ const makeStyles = (c) =>
   },
   clearBtn: { position: 'absolute', right: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   card: { padding: 6 },
-  cover: { width: '100%', aspectRatio: 2 / 3, borderRadius: 6, backgroundColor: c.surfaceHigh },
+  cover: { width: '100%', aspectRatio: 2 / 3, borderRadius: 6, overflow: 'hidden', backgroundColor: c.surfaceHigh },
   title: { color: c.text, fontSize: 11, marginTop: 4 },
-  skeletonGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', padding: 8 },
-  skeletonTitle: { height: 12, width: '70%' },
+  skeletonGrid: { flex: 1, overflow: 'hidden', alignItems: 'center', padding: 8 },
+  skeletonRow: { flexDirection: 'row' },
+  // Barra + márgenes = el alto de una línea de title y de latest.
+  skeletonTitle: { height: 11, width: '70%', marginTop: 6, marginBottom: 2, borderRadius: 4 },
+  skeletonLatest: { height: 10, width: '40%', marginTop: 4, marginBottom: 3, borderRadius: 4 },
   pager: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -421,7 +450,7 @@ const makeStyles = (c) =>
     width: '100%',
   },
   pagerBtn: { backgroundColor: c.surface, borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16 },
-  pagerBtnDisabled: { opacity: 0.4 },
+  pagerBtnHidden: { opacity: 0 }, // conserva su lugar: el resto de la barra no se corre al cambiar de página
   pagerText: { color: c.text, fontWeight: '600' },
   pagerLabel: { color: c.textSecondary, minWidth: 90, textAlign: 'center' },
 });

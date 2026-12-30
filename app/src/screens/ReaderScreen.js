@@ -174,7 +174,7 @@ export default function ReaderScreen({ route, navigation }) {
 
 
   const jumpTo = (page) => {
-    setZoomed(false);
+    if (paged) setZoomed(false); // la página de destino está sin zoom; la cascada entera conserva el suyo
     listRef.current?.scrollToIndex({ index: chapterStart[current.ci] + page, animated: false });
   };
 
@@ -225,6 +225,19 @@ export default function ReaderScreen({ route, navigation }) {
   const onCascadeScroll = (e) => {
     scrollY.current = e.nativeEvent.contentOffset.y;
     reportPosition(cascadePosition(items, layouts, scrollY.current, pageH));
+  };
+  // Con zoom, ZoomablePage mueve la lista (ver su prop scroll).
+  const cascadeScroll = {
+    get: () => scrollY.current,
+    max: () => {
+      const end = layouts[layouts.length - 1];
+      return Math.max(end.offset + end.length - pageH, 0);
+    },
+    to: (offset) => {
+      hideControls();
+      scrollY.current = offset;
+      listRef.current?.scrollToOffset({ offset, animated: false });
+    },
   };
   const total = pageCount(current.ci);
   // Book mode keeps pages clear of the camera cutout: on top in portrait, on a side in landscape.
@@ -303,16 +316,14 @@ export default function ReaderScreen({ route, navigation }) {
       data={items}
       horizontal={paged}
       pagingEnabled={paged}
-      // En cascada el scroll nativo queda siempre activo: con zoom, ZoomablePage le deja pasar
-      // el arrastre vertical (ver scrollAxis) para no quedar atrapado sin poder bajar.
-      scrollEnabled={paged ? !zoomed : true}
+      scrollEnabled={!zoomed} // con zoom, el arrastre es de ZoomablePage
       showsHorizontalScrollIndicator={false}
       initialScrollIndex={initialItem}
       getItemLayout={(_, i) => (paged ? { length: pageW, offset: pageW * i, index: i } : layouts[i])}
       // Cuando una página de más arriba toma su alto real, lo que se está leyendo no se mueve.
       maintainVisibleContentPosition={paged ? undefined : { minIndexForVisible: 0 }}
       onScroll={paged ? undefined : onCascadeScroll}
-      scrollEventThrottle={32}
+      scrollEventThrottle={16} // con más, Android puede descartar la posición final
       onScrollBeginDrag={hideControls}
       keyExtractor={(item) => `${item.ci}-${item.type}-${item.page ?? ''}`}
       onViewableItemsChanged={paged ? onViewableItemsChanged : undefined}
@@ -350,7 +361,14 @@ export default function ReaderScreen({ route, navigation }) {
       ) : paged ? (
         list
       ) : (
-        <ZoomablePage width={size.width} height={size.height} scrollAxis="vertical" onTap={onCascadeTap} onZoomChange={setZoomed}>
+        <ZoomablePage
+          key={listKey} // al rotar, la lista se monta de nuevo y el zoom vuelve a 1
+          width={size.width}
+          height={size.height}
+          scroll={cascadeScroll}
+          onTap={onCascadeTap}
+          onZoomChange={setZoomed}
+        >
           {list}
         </ZoomablePage>
       )}

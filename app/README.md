@@ -31,6 +31,7 @@ Al terminar, la consola muestra el enlace para descargar el `.apk`. También apa
 
 - La versión visible es `expo.version` en `app.json`; súbela antes de publicar una nueva.
 - El `versionCode` lo lleva EAS y se incrementa solo.
+- Al publicar, crea un release de GitHub con el tag `vX.Y.Z` (igual que `expo.version`) y adjunta el `.apk`. La app compara su versión con la del último release y avisa si hay una más nueva; sin el `.apk` adjunto no avisa.
 
 ### Play Store
 
