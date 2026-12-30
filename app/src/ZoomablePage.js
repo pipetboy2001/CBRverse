@@ -1,5 +1,6 @@
 import { useRef } from 'react';
-import { Animated, PanResponder, View } from 'react-native';
+import { Animated, PanResponder, Platform, View } from 'react-native';
+import { focalOffset } from './readerMath';
 
 const MAX_SCALE = 4;
 const DOUBLE_TAP_SCALE = 2.5;
@@ -7,9 +8,10 @@ const DOUBLE_TAP_MS = 280;
 
 const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
 const distance = ([a, b]) => Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
+const middle = ([a, b]) => ({ x: (a.pageX + b.pageX) / 2, y: (a.pageY + b.pageY) / 2 });
 
 // Pinch / double-tap zoom with drag-to-pan, built on PanResponder so it runs in Expo Go without extra deps.
-// shortcut: zooms around the page center, not the pinch focal point; upgrade to react-native-gesture-handler if that matters.
+// Zooms around the touched point (the middle of both fingers when pinching).
 // insetX/insetY: margin kept free on both sides, so the content stays centered.
 // children: lo que se escala - una sola página en modo libro, o toda la lista en modo cascada
 // (así el pellizco agranda todas las páginas visibles juntas en vez de una sola).
@@ -21,14 +23,23 @@ export default function ZoomablePage({ children, width, height, insetX = 0, inse
   const scale = useRef(new Animated.Value(1)).current;
   const tx = useRef(new Animated.Value(0)).current;
   const ty = useRef(new Animated.Value(0)).current;
-  const g = useRef({ scale: 1, x: 0, y: 0, start: null, pinchDist: 0, moved: false, lastTap: 0, tapTimer: null }).current;
+  const g = useRef({ scale: 1, x: 0, y: 0, start: null, pinchDist: 0, pinchMid: null, moved: false, lastTap: 0, tapTimer: null }).current;
   // The responder below is created once; read live props through the ref.
   Object.assign(g, { width, height, onTap, onZoomChange, scrollAxis });
 
   const bound = (x, y, s) => ({
-    x: g.scrollAxis === 'horizontal' ? 0 : clamp(x, -((s - 1) * g.width) / 2, ((s - 1) * g.width) / 2),
-    y: g.scrollAxis === 'vertical' ? 0 : clamp(y, -((s - 1) * g.height) / 2, ((s - 1) * g.height) / 2),
+    x: clamp(x, -((s - 1) * g.width) / 2, ((s - 1) * g.width) / 2),
+    y: clamp(y, -((s - 1) * g.height) / 2, ((s - 1) * g.height) / 2),
   });
+
+  // Escala a `s` llevando el punto que estaba en `from` a `to` (posiciones de pantalla).
+  const zoomAt = (s, from, to, base, animate) =>
+    apply(
+      s,
+      focalOffset(from.x - g.width / 2, to.x - g.width / 2, base.x, base.scale, s),
+      focalOffset(from.y - g.height / 2, to.y - g.height / 2, base.y, base.scale, s),
+      animate
+    );
 
   const apply = (s, x, y, animate) => {
     const b = bound(x, y, s);
@@ -59,11 +70,29 @@ export default function ZoomablePage({ children, width, height, insetX = 0, inse
     if (now - g.lastTap < DOUBLE_TAP_MS) {
       clearTimeout(g.tapTimer);
       g.lastTap = 0;
-      apply(g.scale > 1 ? 1 : DOUBLE_TAP_SCALE, 0, 0, true);
+      zoomAt(g.scale > 1 ? 1 : DOUBLE_TAP_SCALE, { x, y }, { x, y }, { scale: g.scale, x: g.x, y: g.y }, true);
     } else {
       g.lastTap = now;
       g.tapTimer = setTimeout(() => g.onTap?.(x, y), DOUBLE_TAP_MS);
     }
+  };
+
+  // En Android, si esta vista pide el gesto al apoyar el dedo, la lista que tiene adentro lo pierde y no
+  // scrollea. Ahí los toques se detectan mirando los eventos, sin pedirlo (el arrastre lateral y el
+  // pellizco lo siguen capturando después). Si la lista empieza a scrollear, onTouchEnd no llega.
+  const watchTaps = Platform.OS === 'android' && !!scrollAxis;
+  const tapWatcher = {
+    onTouchStart: ({ nativeEvent: { touches, pageX, pageY } }) => {
+      g.tapStart = touches.length === 1 ? { x: pageX, y: pageY } : null;
+    },
+    onTouchEnd: ({ nativeEvent: { pageX, pageY } }) => {
+      const start = g.tapStart;
+      g.tapStart = null;
+      if (start && Math.abs(pageX - start.x) + Math.abs(pageY - start.y) <= 8) handleTap(pageX, pageY);
+    },
+    onTouchCancel: () => {
+      g.tapStart = null;
+    },
   };
 
   // Con zoom, solo se captura el arrastre si no coincide con el eje de scroll nativo
@@ -77,7 +106,7 @@ export default function ZoomablePage({ children, width, height, insetX = 0, inse
 
   const responder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
+      onStartShouldSetPanResponder: () => !watchTaps,
       onMoveShouldSetPanResponderCapture: wantsCapture,
       // At 1x let the list scroll/page natively; once zoomed, keep the gesture for panning
       // unless it matches the native scroll axis (see wantsCapture).
@@ -94,21 +123,25 @@ export default function ZoomablePage({ children, width, height, insetX = 0, inse
           const d = distance(touches);
           if (!g.pinchDist) {
             g.pinchDist = d;
+            g.pinchMid = middle(touches);
             g.start = { scale: g.scale, x: g.x, y: g.y };
             g.onZoomChange?.(true); // stop the list from scrolling under the pinch
           }
           g.moved = true;
-          apply(clamp((g.start.scale * d) / g.pinchDist, 1, MAX_SCALE), g.start.x, g.start.y, false);
+          zoomAt(clamp((g.start.scale * d) / g.pinchDist, 1, MAX_SCALE), g.pinchMid, middle(touches), g.start, false);
         } else if (!g.pinchDist && g.scale > 1) {
           if (Math.abs(dx) + Math.abs(dy) > 4) g.moved = true;
-          apply(g.scale, g.start.x + dx, g.start.y + dy, false);
+          // El eje que scrollea nativamente no se panea también acá: se movería dos veces.
+          const panX = g.scrollAxis === 'horizontal' ? 0 : dx;
+          const panY = g.scrollAxis === 'vertical' ? 0 : dy;
+          apply(g.scale, g.start.x + panX, g.start.y + panY, false);
         } else if (Math.abs(dx) + Math.abs(dy) > 8) {
           g.moved = true;
         }
       },
       onPanResponderRelease: (e) => {
         g.pinchDist = 0;
-        if (!g.moved) handleTap(e.nativeEvent.pageX, e.nativeEvent.pageY);
+        if (!g.moved && !watchTaps) handleTap(e.nativeEvent.pageX, e.nativeEvent.pageY);
         else apply(g.scale < 1.05 ? 1 : g.scale, g.x, g.y, g.scale < 1.05);
       },
       onPanResponderTerminate: () => {
@@ -119,7 +152,7 @@ export default function ZoomablePage({ children, width, height, insetX = 0, inse
   ).current;
 
   return (
-    <View style={{ width, height, overflow: 'hidden' }} {...responder.panHandlers}>
+    <View style={{ width, height, overflow: 'hidden' }} {...responder.panHandlers} {...(watchTaps && tapWatcher)}>
       <Animated.View
         style={{
           width: width - insetX * 2,
