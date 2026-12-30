@@ -8,7 +8,8 @@ export function useCatalogQuery(q, page, filter, source, order) {
     queryKey: ['catalog', q, page, filter, source, order],
     queryFn: () => api.getCatalog(q, page, filter, source, order),
     enabled: !!source,
-    placeholderData: (previousData) => previousData,
+    // Al cambiar de página o filtro sigue a la vista lo anterior; al cambiar de fuente no, porque parecería de la nueva.
+    placeholderData: (previousData, previousQuery) => (previousQuery?.queryKey[4] === source ? previousData : undefined),
   });
 }
 
