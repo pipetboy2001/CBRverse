@@ -2,7 +2,10 @@ import { useRef, useState } from 'react';
 import { View, Text, PanResponder, StyleSheet } from 'react-native';
 import { useTheme } from './theme';
 
-// Scrubber: one tick per page; tap or drag along it to jump. `page` and onChange use 0-based indexes.
+const MAX_TICKS = 50; // más no entran en el ancho de un teléfono
+
+// Scrubber: one tick per page (or per group of pages in long chapters); tap or drag along it to jump.
+// `page` and onChange use 0-based indexes.
 export default function PageTimeline({ page, total, onChange }) {
   const [drag, setDrag] = useState(null);
   const { colors } = useTheme();
@@ -34,6 +37,8 @@ export default function PageTimeline({ page, total, onChange }) {
   ).current;
 
   const shown = drag ?? page;
+  const ticks = Math.min(total, MAX_TICKS);
+  const shownTick = Math.floor((shown * ticks) / total);
   const step = (d) => onChange(Math.min(Math.max(page + d, 0), total - 1));
 
   return (
@@ -48,11 +53,11 @@ export default function PageTimeline({ page, total, onChange }) {
     >
       <Text style={styles.num}>{shown + 1}</Text>
       <View style={styles.track} onLayout={(e) => (g.width = e.nativeEvent.layout.width)} {...responder.panHandlers}>
-        {Array.from({ length: total }, (_, i) => (
+        {Array.from({ length: ticks }, (_, i) => (
           <View
             key={i}
             pointerEvents="none"
-            style={[styles.tick, i < shown && { backgroundColor: colors.primary }, i === shown && styles.tickCurrent]}
+            style={[styles.tick, i < shownTick && { backgroundColor: colors.primary }, i === shownTick && styles.tickCurrent]}
           />
         ))}
       </View>
