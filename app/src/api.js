@@ -47,9 +47,9 @@ export function register(email, password) {
 
 // Estas tres llaman directo al sitio fuente desde el dispositivo: marmota.me
 // bloquea las IPs de datacenter (Vercel incluido) pero no las de usuarios.
-export function getCatalog(q, page, filter, source) {
+export function getCatalog(q, page, filter, source, order) {
   if (source === 'megabanana') return searchCatalogMegabanana({ q, page, filter });
-  return searchCatalog({ q, page, filter });
+  return searchCatalog({ q, page, filter, order });
 }
 
 export async function getSeries(slug, token) {
@@ -163,8 +163,8 @@ export function getTagDetail(token, tagId) {
   return get(`/api/tags/${tagId}`, token);
 }
 
-// Todas las series guardadas en cualquiera de tus listas, sin repetir (para Novedades).
-export async function getAllLibrarySeries(token) {
+// Todas las series guardadas en cualquiera de tus listas, sin repetir.
+export async function getSavedSeries(token) {
   const tags = await getTags(token);
   const details = await Promise.all(
     tags.filter((t) => Number(t.seriesCount) > 0).map((t) => getTagDetail(token, t.id))
