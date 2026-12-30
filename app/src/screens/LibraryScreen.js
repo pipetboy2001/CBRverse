@@ -51,10 +51,16 @@ function HistoryRow({ item, navigation }) {
 
   // Solo borra del historial (leídos y "abierta"); el cómic y lo descargado quedan igual.
   const remove = () => {
-    Alert.alert('Borrar del historial', `"${item.title}" ya no va a aparecer aquí.`, [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Borrar', style: 'destructive', onPress: () => removeMutation.mutate(item.slug) },
-    ]);
+    const onError = () =>
+      Alert.alert('No se pudo borrar', `"${item.title}" sigue en tu historial. Revisa tu conexión e intenta de nuevo.`);
+    Alert.alert(
+      '¿Borrar del historial?',
+      `"${item.title}" ya no va a aparecer aquí y sus capítulos quedarán como no leídos. El cómic y tus descargas no se borran.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Borrar', style: 'destructive', onPress: () => removeMutation.mutate(item.slug, { onError }) },
+      ]
+    );
   };
 
   return (
