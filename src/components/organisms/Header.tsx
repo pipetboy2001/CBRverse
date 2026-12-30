@@ -8,7 +8,7 @@ interface HeaderProps {
   comicName: string;
   currentPanel: number;
   totalPanels: number;
-  cascadeMode: boolean;
+  hidden: boolean;
   zoomLevel: number;
   showConfigMenu: boolean;
   onToggleConfigMenu: () => void;
@@ -24,7 +24,7 @@ export const Header: React.FC<HeaderProps> = ({
   comicName,
   currentPanel,
   totalPanels,
-  cascadeMode,
+  hidden,
   zoomLevel,
   showConfigMenu,
   onToggleConfigMenu,
@@ -36,7 +36,7 @@ export const Header: React.FC<HeaderProps> = ({
   onRotate
 }) => {
   return (
-    <nav className="navbar fixed-top navbar-custom">
+    <nav className={`navbar fixed-top navbar-custom ${hidden ? 'reader-bar-hidden' : ''}`}>
       <div className="container-fluid">
         <div className="navbar-content">
           {/* Botón cerrar (X) */}
@@ -54,7 +54,6 @@ export const Header: React.FC<HeaderProps> = ({
             comicName={comicName}
             currentPanel={currentPanel}
             totalPanels={totalPanels}
-            cascadeMode={cascadeMode}
           />
 
           {/* Controles de zoom */}
@@ -68,7 +67,7 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Icon name="zoom-out" />
             </Button>
-            <span className="navbar-zoom-level">{zoomLevel}%</span>
+            <span className="navbar-zoom-level">{Math.round(zoomLevel)}%</span>
             <Button
               variant="navbar"
               onClick={onZoomIn}

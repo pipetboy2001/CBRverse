@@ -321,8 +321,12 @@ function _zipGetEntries(zip_handle) {
 			readData: function(cb) {
 				setTimeout(function() {
 					if (is_file) {
-						let data = zip_entry.asArrayBuffer();
-						cb(data, null);
+						// Una entrada dañada lanza; sin esto el callback no llegaba nunca.
+						try {
+							cb(zip_entry.asArrayBuffer(), null);
+						} catch (e) {
+							cb(null, e);
+						}
 					} else {
 						cb(null, null);
 					}

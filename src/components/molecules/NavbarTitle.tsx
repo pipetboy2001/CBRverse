@@ -4,26 +4,21 @@ interface NavbarTitleProps {
   comicName: string;
   currentPanel: number;
   totalPanels: number;
-  cascadeMode: boolean;
 }
 
 export const NavbarTitle: React.FC<NavbarTitleProps> = ({
   comicName,
   currentPanel,
-  totalPanels,
-  cascadeMode
+  totalPanels
 }) => {
   return (
     <div className="navbar-title">
       <span className="title-text">
         {comicName || "CBRVerse"}
       </span>
-      {comicName && (
+      {totalPanels > 0 && (
         <span className="page-info">
-          {cascadeMode 
-            ? `Modo Cascada - ${totalPanels} páginas`
-            : `Página ${currentPanel + 1} de ${totalPanels}`
-          }
+          Página {currentPanel + 1} de {totalPanels}
         </span>
       )}
     </div>

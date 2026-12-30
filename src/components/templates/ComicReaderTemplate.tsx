@@ -1,24 +1,25 @@
 import React from 'react';
-import { Header, ComicViewer } from '../organisms';
-import { LoadingModal, InfoAlert, ErrorAlert } from '../molecules';
-import { ConfigOption, ReadingDirection } from '../../types';
+import { Header, ComicViewer, type ComicViewerHandle } from '../organisms';
+import { LoadingModal, ErrorAlert, PageBar } from '../molecules';
+import { ComicPage, ConfigOption, PageFit, ReadingDirection, Rotation } from '../../types';
 
 interface ComicReaderTemplateProps {
   // Comic state
-  images: string[];
+  pages: ComicPage[];
   currentPanel: number;
   comicName: string;
   isLoading: boolean;
-  loadingProgress: number;
-  showButtons: boolean;
-  
+
   // View mode
+  viewerRef: React.RefObject<ComicViewerHandle>;
   cascadeMode: boolean;
   zoomLevel: number;
   readingDirection: ReadingDirection;
-  rotation: 0 | 90 | 180 | 270;
+  pageFit: PageFit;
+  rotation: Rotation;
 
   // UI state
+  barsVisible: boolean;
   showConfigMenu: boolean;
 
   // Config options
@@ -28,90 +29,93 @@ interface ComicReaderTemplateProps {
   onToggleConfigMenu: () => void;
   onCloseConfigMenu: () => void;
   onCloseComic: () => void;
-  onPrevious: () => void;
-  onNext: () => void;
-  onZoomIn: () => void;
-  onZoomOut: () => void;
+  onPageChange: (page: number) => void;
+  onZoomChange: (zoom: number) => void;
   onRotate: () => void;
+  onToggleBars: () => void;
+  onHideBars: () => void;
 
   // Errores
   errorMessage: string | null;
   onDismissError: () => void;
 }
 
+const ZOOM_STEP = 10;
+
 export const ComicReaderTemplate: React.FC<ComicReaderTemplateProps> = ({
-  images,
+  pages,
   currentPanel,
   comicName,
   isLoading,
-  loadingProgress,
-  showButtons,
+  viewerRef,
   cascadeMode,
   zoomLevel,
   readingDirection,
+  pageFit,
   rotation,
+  barsVisible,
   showConfigMenu,
   configOptions,
   onToggleConfigMenu,
   onCloseConfigMenu,
   onCloseComic,
-  onPrevious,
-  onNext,
-  onZoomIn,
-  onZoomOut,
+  onPageChange,
+  onZoomChange,
   onRotate,
+  onToggleBars,
+  onHideBars,
   errorMessage,
   onDismissError
 }) => {
   return (
-    <div className="min-h-screen bg-gradient-main">
-      {/* Header */}
+    <div className="reader">
       <Header
         comicName={comicName}
         currentPanel={currentPanel}
-        totalPanels={images.length}
-        cascadeMode={cascadeMode}
+        totalPanels={pages.length}
+        hidden={!barsVisible}
         zoomLevel={zoomLevel}
         showConfigMenu={showConfigMenu}
         onToggleConfigMenu={onToggleConfigMenu}
         onCloseConfigMenu={onCloseConfigMenu}
         onCloseComic={onCloseComic}
         configOptions={configOptions}
-        onZoomIn={onZoomIn}
-        onZoomOut={onZoomOut}
+        onZoomIn={() => viewerRef.current?.zoomBy(ZOOM_STEP)}
+        onZoomOut={() => viewerRef.current?.zoomBy(-ZOOM_STEP)}
         onRotate={onRotate}
       />
 
-      {/* Contenido principal */}
-      <div className="pt-20">
-        <div className="glass-container container mx-auto" style={{ maxWidth: '1200px' }}>
-          {/* Alertas informativas */}
-          {showButtons && (
-            <InfoAlert cascadeMode={cascadeMode} />
-          )}
+      <LoadingModal isVisible={isLoading} />
 
-          <output id="list"></output>
-          <ErrorAlert message={errorMessage} onDismiss={onDismissError} />
+      <div className="reader-errors">
+        <ErrorAlert message={errorMessage} onDismiss={onDismissError} />
+      </div>
 
-          {/* Loading Modal */}
-          <LoadingModal
-            isVisible={isLoading}
-            progress={loadingProgress}
-          />
-
-          {/* Comic Viewer */}
+      {pages.length > 0 && (
+        <>
           <ComicViewer
-            images={images}
+            ref={viewerRef}
+            pages={pages}
             currentPanel={currentPanel}
             cascadeMode={cascadeMode}
             zoomLevel={zoomLevel}
             readingDirection={readingDirection}
+            pageFit={pageFit}
             rotation={rotation}
-            onPrevious={onPrevious}
-            onNext={onNext}
+            onPageChange={onPageChange}
+            onZoomChange={onZoomChange}
+            onToggleBars={onToggleBars}
+            onHideBars={onHideBars}
           />
-        </div>
-      </div>
+          <PageBar
+            current={currentPanel}
+            total={pages.length}
+            manga={readingDirection === 'manga' && !cascadeMode}
+            hidden={!barsVisible}
+            onGoTo={(page) => viewerRef.current?.goTo(page)}
+          />
+        </>
+      )}
     </div>
   );
 };

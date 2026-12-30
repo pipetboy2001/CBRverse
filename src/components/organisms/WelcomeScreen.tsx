@@ -1,6 +1,6 @@
 import React from 'react';
 import { Button, FileInput } from '../atoms';
-import { ErrorAlert } from '../molecules';
+import { AppBanner, ErrorAlert } from '../molecules';
 
 interface WelcomeScreenProps {
   fileInputRef: React.RefObject<HTMLInputElement>;
@@ -67,6 +67,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
           </div>
         </div>
       </div>
+      <AppBanner />
     </div>
   );
 };
