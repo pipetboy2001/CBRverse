@@ -1,4 +1,4 @@
 export { Header } from './Header';
-export { ComicViewer } from './ComicViewer';
+export { ComicViewer, type ComicViewerHandle } from './ComicViewer';
 export { WelcomeScreen } from './WelcomeScreen';
 export { PasswordPrompt } from './PasswordPrompt';

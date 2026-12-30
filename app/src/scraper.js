@@ -47,7 +47,15 @@ function parseCatalogPage(html) {
     if (!title || !seriesUrl) return;
     const img = el.querySelector('img');
     const cover = attr(img, 'data-src') || attr(img, 'src');
-    items.push({ slug: slugFromUrl(seriesUrl), title, cover: cover ? toHttps(cover.trim()) : null });
+    const issue = text(el.querySelector('.chapter a')); // el primero es el último que salió
+    const posted = el.querySelector('.post-on');
+    const date = text(posted) || attr(posted?.querySelector('a'), 'title') || '';
+    items.push({
+      slug: slugFromUrl(seriesUrl),
+      title,
+      cover: cover ? toHttps(cover.trim()) : null,
+      latest: issue ? { title: issue, date } : null,
+    });
   });
   const hasNext =
     root.querySelectorAll('.wp-pagenavi a').length > 0 || root.querySelectorAll('nav.navigation a').length > 0;
@@ -56,12 +64,13 @@ function parseCatalogPage(html) {
 
 // No q or filter -> browse full catalog; otherwise the site's search.
 // filter: extra query string for that search, e.g. 'genre[]=marvel-comics'
-export async function searchCatalog({ q = '', page = 1, filter = '' }) {
+// order: 'latest' (series with the newest issues first) or 'new-manga' (newest series first).
+// A text search keeps the site's own order, by relevance.
+export async function searchCatalog({ q = '', page = 1, filter = '', order = 'latest' }) {
+  const sort = q ? '' : `m_orderby=${order}`;
   const url = q || filter
-    ? `${BASE}/page/${page}/?s=${encodeURIComponent(q)}&post_type=wp-manga${filter && `&${filter}`}`
-    : page <= 1
-      ? `${BASE}/comic/`
-      : `${BASE}/comic/page/${page}/`;
+    ? `${BASE}/page/${page}/?s=${encodeURIComponent(q)}&post_type=wp-manga${filter && `&${filter}`}${sort && `&${sort}`}`
+    : `${BASE}/comic/${page > 1 ? `page/${page}/` : ''}?${sort}`;
   const html = await fetchHtml(url);
   return parseCatalogPage(html);
 }

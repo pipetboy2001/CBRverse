@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -14,10 +14,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCatalogQuery } from '../queries';
-import Chips from '../Chips';
 import CoverImage from '../CoverImage';
 import Skeleton from '../Skeleton';
 import { tapFeedback } from '../haptics';
+import { issueLabel, releaseLabel } from '../issueLabels';
 import { SOURCES, useSources } from '../sources';
 import { useThemedStyles, useTheme } from '../theme';
 
@@ -42,17 +42,23 @@ const FILTERS_BY_SOURCE = {
   ],
 };
 
+// Solo marmota deja elegir el orden; megabanana no publica por número, siempre van primero sus series nuevas.
+const ORDERS = [
+  { key: 'latest', label: 'Recientes' },
+  { key: 'new-manga', label: 'Series nuevas' },
+];
+
 const TILE_TARGET_WIDTH = 150;
 const TILE_MAX_WIDTH = 200;
 
-// Dropdown to switch the active source, anchored under the header button that opens it.
-function SourceMenu({ visible, onClose, options, value, onSelect }) {
+// Dropdown with one active option, `top` px below the top of the screen.
+function OptionMenu({ visible, onClose, options, value, onSelect, top }) {
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
       <Pressable style={styles.menuBackdrop} onPress={onClose} />
-      <View style={styles.menuSheet}>
+      <View style={[styles.menuSheet, { top }]}>
         {options.map((opt) => {
           const active = value === opt.key;
           return (
@@ -65,7 +71,7 @@ function SourceMenu({ visible, onClose, options, value, onSelect }) {
               }}
             >
               <View style={styles.menuRowMain}>
-                <Ionicons name={opt.icon} size={18} color={active ? c.primary : c.textMuted} />
+                {opt.icon && <Ionicons name={opt.icon} size={18} color={active ? c.primary : c.textMuted} />}
                 <Text style={[styles.menuLabel, active && { color: c.primary, fontWeight: '700' }]}>{opt.label}</Text>
               </View>
               {active && <Ionicons name="checkmark" size={18} color={c.primary} />}
@@ -89,10 +95,36 @@ function SourceHeaderButton({ label, icon, onPress }) {
   );
 }
 
+function OrderTabs({ value, onChange }) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.orders} accessibilityRole="tablist">
+      {ORDERS.map((o) => {
+        const active = o.key === value;
+        return (
+          <Pressable
+            key={o.key}
+            onPress={() => onChange(o.key)}
+            style={[styles.order, active && styles.orderActive]}
+            hitSlop={{ top: 6, bottom: 6 }}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+          >
+            <Text style={[styles.orderText, active && styles.orderTextActive]}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export default function CatalogScreen({ navigation }) {
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [filter, setFilter] = useState('');
+  const [filterMenuTop, setFilterMenuTop] = useState(null); // null: cerrado
+  const [order, setOrder] = useState(ORDERS[0].key);
+  const filterBtnRef = useRef(null);
   const [page, setPage] = useState(1);
   const { enabled: enabledSources, loaded: sourcesLoaded } = useSources();
   const [source, setSource] = useState(null);
@@ -124,7 +156,10 @@ export default function CatalogScreen({ navigation }) {
     });
   }, [navigation, enabledSources, source]);
 
-  const { data, isLoading, isFetching, isError, refetch } = useCatalogQuery(submittedQuery, page, filter, source);
+  const { data, isLoading, isFetching, isError, refetch } = useCatalogQuery(submittedQuery, page, filter, source, order);
+  const canOrder = source === 'marmota' && !submittedQuery; // una búsqueda va por relevancia
+  const showLatest = canOrder && order === 'latest';
+  const activeFilter = filter && FILTERS_BY_SOURCE[source]?.find((f) => f.key === filter)?.label;
   const items = data?.items ?? [];
   const hasNext = data?.hasNext ?? false;
   const { width } = useWindowDimensions();
@@ -160,28 +195,41 @@ export default function CatalogScreen({ navigation }) {
   return (
     <View style={styles.container}>
       <View style={styles.searchRow}>
-        <Ionicons name="search" size={18} color={c.textMuted} style={styles.searchIcon} />
-        <TextInput
-          style={styles.input}
-          placeholder="Buscar cómics..."
-          placeholderTextColor={c.textMuted}
-          value={query}
-          onChangeText={setQuery}
-          onSubmitEditing={search}
-          returnKeyType="search"
-        />
-        {query.length > 0 && (
-          <Pressable style={styles.clearBtn} onPress={clear} accessibilityRole="button" accessibilityLabel="Limpiar búsqueda">
-            <Ionicons name="close-circle" size={20} color={c.textMuted} />
+        <View style={styles.searchBox}>
+          <Ionicons name="search" size={18} color={c.textMuted} style={styles.searchIcon} />
+          <TextInput
+            style={styles.input}
+            placeholder="Buscar cómics..."
+            placeholderTextColor={c.textMuted}
+            value={query}
+            onChangeText={setQuery}
+            onSubmitEditing={search}
+            returnKeyType="search"
+          />
+          {query.length > 0 && (
+            <Pressable style={styles.clearBtn} onPress={clear} accessibilityRole="button" accessibilityLabel="Limpiar búsqueda">
+              <Ionicons name="close-circle" size={20} color={c.textMuted} />
+            </Pressable>
+          )}
+        </View>
+        {source && (
+          <Pressable
+            ref={filterBtnRef}
+            onPress={() => filterBtnRef.current.measureInWindow((x, y, w, h) => setFilterMenuTop(y + h + 6))}
+            style={[styles.filterBtn, activeFilter && styles.filterBtnActive]}
+            accessibilityRole="button"
+            accessibilityLabel={activeFilter ? `Filtro: ${activeFilter}` : 'Filtrar por editorial'}
+          >
+            <Ionicons name="options-outline" size={20} color={activeFilter ? c.onPrimary : c.text} />
+            {activeFilter && <Text style={styles.filterBtnText}>{activeFilter}</Text>}
           </Pressable>
         )}
       </View>
-      {source && (
-        <Chips
-          items={FILTERS_BY_SOURCE[source]}
-          value={filter}
-          onChange={(f) => {
-            setFilter(f);
+      {canOrder && (
+        <OrderTabs
+          value={order}
+          onChange={(o) => {
+            setOrder(o);
             setPage(1);
           }}
         />
@@ -200,7 +248,7 @@ export default function CatalogScreen({ navigation }) {
         <FlatList
           data={items}
           keyExtractor={(item) => item.slug}
-          key={`${numColumns}-${filter}-${source}`} // back to the top when the filter or source changes
+          key={`${numColumns}-${filter}-${source}-${order}`} // back to the top when any of them changes
           numColumns={numColumns}
           contentContainerStyle={{ padding: 8, paddingBottom: insets.bottom + 16, alignItems: 'center' }}
           columnWrapperStyle={{ justifyContent: 'flex-start' }}
@@ -227,6 +275,11 @@ export default function CatalogScreen({ navigation }) {
               <Text style={styles.title} numberOfLines={2}>
                 {item.title}
               </Text>
+              {showLatest && item.latest && (
+                <Text style={styles.latest} numberOfLines={1}>
+                  {[issueLabel(item.latest.title), releaseLabel(item.latest.date)].filter(Boolean).join(' · ')}
+                </Text>
+              )}
             </Pressable>
           )}
           ListFooterComponent={
@@ -252,8 +305,21 @@ export default function CatalogScreen({ navigation }) {
           }
         />
       )}
-      <SourceMenu
+      <OptionMenu
+        visible={filterMenuTop !== null}
+        top={filterMenuTop}
+        onClose={() => setFilterMenuTop(null)}
+        options={FILTERS_BY_SOURCE[source] ?? []}
+        value={filter}
+        onSelect={(f) => {
+          tapFeedback();
+          setFilter(f);
+          setPage(1);
+        }}
+      />
+      <OptionMenu
         visible={sourceMenuVisible}
+        top={96}
         onClose={() => setSourceMenuVisible(false)}
         options={enabledSources.map((key) => ({ key, label: SOURCES[key].label, icon: SOURCES[key].icon }))}
         value={source}
@@ -288,7 +354,6 @@ const makeStyles = (c) =>
   menuBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)' },
   menuSheet: {
     position: 'absolute',
-    top: 96,
     right: 12,
     minWidth: 160,
     backgroundColor: c.surface,
@@ -309,7 +374,26 @@ const makeStyles = (c) =>
   },
   menuRowMain: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   menuLabel: { color: c.text, fontSize: 14, fontWeight: '600' },
-  searchRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 8, marginTop: 8 },
+  searchRow: { flexDirection: 'row', gap: 8, marginHorizontal: 8, marginTop: 8 },
+  searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  filterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minWidth: 44,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: c.surface,
+  },
+  filterBtnActive: { backgroundColor: c.primary },
+  filterBtnText: { color: c.onPrimary, fontWeight: '700', fontSize: 13 },
+  orders: { flexDirection: 'row', gap: 20, marginHorizontal: 14, marginTop: 6 },
+  order: { paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  orderActive: { borderBottomColor: c.primary },
+  orderText: { color: c.textMuted, fontWeight: '600', fontSize: 14 },
+  orderTextActive: { color: c.text },
+  latest: { color: c.textMuted, fontSize: 11, marginTop: 2 },
   empty: { color: c.textMuted, textAlign: 'center', marginTop: 40 },
   searchIcon: { position: 'absolute', left: 12, zIndex: 1 },
   input: {

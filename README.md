@@ -6,9 +6,13 @@ Lector de cómics (CBR, CBZ, ZIP, RAR) y PDF, 100% en el navegador. Arrastrá un
 
 - Formatos soportados: `.cbr`, `.cbz`, `.zip`, `.rar`, `.pdf`.
 - Drag & drop o selector de archivo.
-- Modo página individual o modo cascada (todas las páginas en secuencia).
-- Pantalla completa.
-- Navegación por teclado (flechas / A-D, Home, End).
+- Se empieza a leer apenas está lista la primera página; el resto se prepara de fondo.
+- Modo página individual (al ancho o completa en la pantalla) o modo cascada (todas las páginas en secuencia), con lectura de derecha a izquierda para manga.
+- Retoma cada cómic en la página donde quedó, en los dos modos.
+- Zoom con pellizco, doble toque o Ctrl + rueda, centrado en el punto que tocás.
+- Tocar los bordes pasa de página y el centro muestra u oculta las barras. En pantallas táctiles también se puede deslizar.
+- Pantalla completa, y la pantalla no se apaga mientras leés.
+- Navegación por teclado (flechas / A-D, espacio, Home, End).
 
 ## Requisitos
 
@@ -36,11 +40,11 @@ npm run dev
 ```
 src/
   components/
-    atoms/       # Button, Icon, FileInput, ComicImage, ProgressBar
-    molecules/   # ConfigMenu, NavigationControls, LoadingModal, InfoAlert, NavbarTitle
-    organisms/   # Header, Footer, WelcomeScreen, ComicViewer
+    atoms/       # Button, Icon, FileInput
+    molecules/   # PageView, PageBar, ConfigMenu, LoadingModal, ErrorAlert, NavbarTitle
+    organisms/   # Header, WelcomeScreen, ComicViewer, PasswordPrompt
     templates/   # ComicReaderTemplate
-  hooks/         # useComicReader, useViewMode, useUIState, useKeyboardNavigation, pdfProcessor
+  hooks/         # useComicReader, useViewMode, useUIState, useKeyboardNavigation, useReaderGestures, pageSource, pdfProcessor
   pages/         # ComicReaderPage
   types/         # tipos compartidos
 public/lib/      # librerías de descompresión vendored (jszip, libunrar, libuntar, uncompress)

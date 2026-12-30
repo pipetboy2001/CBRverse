@@ -1,44 +1,18 @@
 // Types for CBRverse application
 
-export interface ComicState {
-  images: string[];
-  currentPanel: number;
-  comicName: string;
-  isLoading: boolean;
-  loadingProgress: number;
-  showButtons: boolean;
+// Una página del cómic abierto. Sin url todavía se está preparando, salvo que haya fallado.
+export interface ComicPage {
+  url: string | null;
+  ratio: number | null; // alto/ancho
+  failed: boolean;
 }
 
 export type ReadingDirection = 'comic' | 'manga';
 
-export interface ViewMode {
-  cascadeMode: boolean;
-  isFullscreen: boolean;
-  zoomLevel: number;
-  readingDirection: ReadingDirection;
-  rotation: 0 | 90 | 180 | 270;
-}
+// En modo página: al ancho (hay que bajar para terminarla) o completa en la pantalla.
+export type PageFit = 'width' | 'screen';
 
-export interface UIState {
-  showConfigMenu: boolean;
-}
-
-export interface AppState extends ComicState, ViewMode, UIState {}
-
-// File handling types
-export interface FileHandler {
-  handleFile: (file: File) => void;
-  handleFilesChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-}
-
-// Navigation types
-export interface NavigationControls {
-  currentPanel: number;
-  totalPanels: number;
-  onPrevious: () => void;
-  onNext: () => void;
-  onGoToPage: (page: number) => void;
-}
+export type Rotation = 0 | 90 | 180 | 270;
 
 // Config types
 export interface ConfigOption {

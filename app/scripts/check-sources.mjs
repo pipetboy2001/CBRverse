@@ -4,10 +4,10 @@
 import * as marmota from '../src/scraper.js';
 import * as megabanana from '../src/scraperMegabanana.js';
 
-async function checkSource(name, scraper) {
+async function checkSource(name, scraper, q) {
   const steps = [];
   try {
-    const catalog = await scraper.searchCatalog({ page: 1 });
+    const catalog = await scraper.searchCatalog({ page: 1, q });
     steps.push(`catálogo: ${catalog.items.length} obras`);
     if (!catalog.items.length) throw new Error('el catálogo vino vacío');
     const first = catalog.items[0];
@@ -29,6 +29,7 @@ async function checkSource(name, scraper) {
 const results = await Promise.all([
   checkSource('marmota', marmota),
   checkSource('megabanana', megabanana),
+  checkSource('megabanana (PDF)', megabanana, 'moon girl'), // sus capítulos son PDF de Google Drive
 ]);
 
 for (const r of results) {
