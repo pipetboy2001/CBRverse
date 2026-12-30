@@ -81,14 +81,17 @@ const LABEL = /^(?:#|vol|tomo|cap|n[uú]m|parte|libro|temporada|anual|especial|o
 
 // Los PDF van sueltos en el texto, cada uno despues de su rotulo: "#1 – #16", "p1", [PDF], "p2", [PDF]...
 export function parsePdfChapters(html) {
-  const start = html.indexOf('class="mb-legacy-content"');
-  if (start === -1) return [];
-  const marked = html
-    .slice(start, html.indexOf('</article>', start))
-    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, '')
-    .replace(/<iframe[^>]*drive\.google\.com\/file\/d\/([\w-]+)[^>]*>/gi, '\n@@$1\n')
-    .replace(/<br[^>]*>|<\/(?:p|h\d|li|div|figure)>/gi, '\n');
-  const lines = parse(`<div ${marked}</div>`).text.split('\n').map((l) => l.replace(/\s+/g, ' ').trim());
+  const content = parse(html).querySelector('.mb-legacy-content');
+  if (!content) return [];
+  content.querySelectorAll('script, style').forEach((el) => el.remove());
+  content.querySelectorAll('iframe').forEach((el) => {
+    const id = el.getAttribute('src')?.match(/drive\.google\.com\/file\/d\/([\w-]+)/)?.[1];
+    if (id) el.replaceWith(`<p>@@${id}</p>`);
+  });
+  // Un renglon por bloque de texto o PDF, en el orden de la pagina.
+  const lines = parse(content.innerHTML.replace(/<br[^>]*>|<\/?(?:p|h\d|li|div|figure)\b[^>]*>/gi, '\n$&'))
+    .text.split('\n')
+    .map((l) => l.replace(/\s+/g, ' ').trim());
 
   const found = []; // { id, group, part }
   let group = '';
