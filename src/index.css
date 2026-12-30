@@ -21,7 +21,7 @@
   --shadow-modal: 0 20px 40px rgba(0, 0, 0, 0.5);
 
   /* Colores de la "chrome" de la app (navbar, botones, textos, superficies).
-     El visor del cómic en si (comic-image, cascade-image, page-number) y el
+     El visor del cómic en si (.reader-*, siempre negro) y el
      menu de opciones/modal (gradient-modal, siempre morado) no usan estas
      variables a proposito: se mantienen oscuros en ambos temas. */
   --color-page-bg: #000000;
@@ -488,31 +488,6 @@ body {
   }
 }
 
-/* Counters de página */
-.panel-counter {
-  background: var(--gradient-counter);
-  color: white;
-  padding: 10px 20px;
-  border-radius: 20px;
-  font-weight: bold;
-  font-size: 16px;
-  display: inline-block;
-  margin: 10px 0;
-  box-shadow: var(--shadow-glow-purple);
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.2);
-}
-
-/* Áreas de botones */
-.button-area {
-  background: rgba(40, 40, 40, 0.8);
-  border-radius: 15px;
-  padding: 20px;
-  margin: 20px 0;
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
-  backdrop-filter: blur(5px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
 /* Modal personalizado - Siempre morado para branding/UI */
 .modal-overlay {
   position: fixed;
@@ -549,111 +524,6 @@ body {
   border: 2px solid rgba(255, 255, 255, 0.2) !important;
 }
 
-/* Barra de progreso */
-.progress-custom {
-  height: 25px;
-  margin: 20px 0;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 15px;
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-}
-
-.progress-bar-custom {
-  height: 100%;
-  background: var(--gradient-progress);
-  border-radius: 15px;
-  transition: width 0.6s ease;
-  position: relative;
-  overflow: hidden;
-}
-
-.progress-bar-custom::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: linear-gradient(
-    45deg,
-    transparent 25%,
-    rgba(255, 255, 255, 0.2) 25%,
-    rgba(255, 255, 255, 0.2) 50%,
-    transparent 50%,
-    transparent 75%,
-    rgba(255, 255, 255, 0.2) 75%
-  );
-  background-size: 30px 30px;
-  animation: progress-animation 2s linear infinite;
-}
-
-/* Permite desplazamiento horizontal cuando el zoom supera el ancho del contenedor */
-.zoom-scroll-area {
-  overflow-x: auto;
-}
-
-/* Tap-to-read: mitades invisibles sobre la imagen para avanzar/retroceder */
-.tap-read-area {
-  position: relative;
-}
-
-.tap-zone {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 50%;
-  background: transparent;
-  border: none;
-  padding: 0;
-  margin: 0;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  color: rgba(255, 255, 255, 0);
-  font-size: 32px;
-  transition: color 0.2s ease, background 0.2s ease;
-  z-index: 5;
-}
-
-.tap-zone-left {
-  left: 0;
-  justify-content: flex-start;
-  padding-left: 16px;
-}
-
-.tap-zone-right {
-  right: 0;
-  justify-content: flex-end;
-  padding-right: 16px;
-}
-
-.tap-zone-left:hover:not(:disabled) {
-  background: linear-gradient(to right, rgba(0, 0, 0, 0.25), transparent);
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.tap-zone-right:hover:not(:disabled) {
-  background: linear-gradient(to left, rgba(0, 0, 0, 0.25), transparent);
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.tap-zone:disabled {
-  cursor: default;
-}
-
-/* Imagen del cómic - Colores naturales con marco sutil */
-.comic-image {
-  width: 100%;
-  max-width: 100%;
-  height: auto;
-  border-radius: 8px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
-  border: 1px solid rgba(80, 80, 80, 0.4);
-  background: #000;
-}
-
 /* Alertas personalizadas */
 .alert-custom {
   padding: 20px;
@@ -680,15 +550,6 @@ body {
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-@keyframes progress-animation {
-  0% {
-    background-position: 0 0;
-  }
-  100% {
-    background-position: 30px 0;
   }
 }
 
@@ -765,11 +626,6 @@ body {
 }
 
 @media (max-width: 480px) {
-  .panel-counter {
-    font-size: 14px;
-    padding: 8px 15px;
-  }
-  
   .welcome-container h1 {
     font-size: 1.5rem;
   }
@@ -807,62 +663,215 @@ body {
   }
 }
 
-/* Modo cascada - todas las imágenes en secuencia */
-.cascade-container {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  max-width: 100%;
-}
-
-.cascade-page {
-  position: relative;
-  margin-bottom: 20px;
-  border-radius: 8px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(80, 80, 80, 0.3);
-}
-
-.cascade-image {
-  width: 100%;
-  height: auto;
-  display: block;
+/* Visor: ocupa toda la ventana y es lo único que scrollea; las barras flotan encima */
+.reader {
+  position: fixed;
+  inset: 0;
   background: #000;
 }
 
-.page-number {
+.reader-scroller {
   position: absolute;
-  top: 10px;
-  left: 10px;
-  background: rgba(0, 0, 0, 0.8);
-  color: #e0e0e0;
-  padding: 6px 12px;
-  border-radius: 15px;
-  font-size: 12px;
-  font-weight: 600;
-  z-index: 10;
-  border: 1px solid rgba(100, 100, 100, 0.3);
-  backdrop-filter: blur(5px);
+  inset: 0;
+  overflow: auto;
+  overflow-anchor: none; /* ComicViewer mantiene la posición, igual en todos los navegadores */
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y; /* el pellizco lo maneja el visor */
+  outline: none;
+  user-select: none;
 }
 
-/* Optimizaciones para modo cascada en móvil */
-@media (max-width: 768px) {
-  .cascade-container {
-    gap: 15px;
-  }
-  
-  .cascade-page {
-    margin-bottom: 15px;
-  }
-  
-  .page-number {
-    font-size: 11px;
-    padding: 4px 8px;
-    top: 8px;
-    left: 8px;
-  }
+.reader-scroller-page {
+  display: flex;
+}
+
+/* margin auto centra y, si la página es más grande que la ventana, deja llegar a todos sus bordes */
+.reader-current {
+  flex: none;
+  margin: auto;
+}
+
+.reader-neighbor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.reader-cascade {
+  width: calc(min(100%, 1000px) * var(--zoom));
+  margin: 0 auto;
+}
+
+.reader-page {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: #111;
+}
+
+.reader-page img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.reader-page-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 1rem;
+  color: #999;
+  text-align: center;
+}
+
+.navbar-custom,
+.page-bar {
+  transition: transform 0.2s ease, visibility 0.2s;
+}
+
+.reader-bar-hidden {
+  visibility: hidden;
+  transform: translateY(-100%);
+}
+
+.page-bar.reader-bar-hidden {
+  transform: translateY(100%);
+}
+
+.page-bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 15px calc(10px + env(safe-area-inset-bottom));
+  background: var(--gradient-navbar);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.page-bar input {
+  flex: 1;
+  min-width: 0;
+  accent-color: #4facfe;
+}
+
+.page-bar-number {
+  min-width: 2.2em;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.reader-errors {
+  position: fixed;
+  top: 70px;
+  right: 15px;
+  left: 15px;
+  z-index: 20;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.reader-opening {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #fff;
+  font-size: 1.1rem;
+}
+
+/* Aviso breve de dónde tocar, al abrir y al cambiar de modo */
+.reader-hint {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+  animation: reader-hint 2.5s ease-out forwards;
+}
+
+.reader-hint-cascade {
+  flex-direction: column;
+}
+
+.reader-hint span {
+  display: flex;
+  flex: 0 0 30%;
+  align-items: center;
+  justify-content: center;
+  background: rgba(216, 27, 96, 0.5);
+  color: #fff;
+  font-weight: 700;
+}
+
+.reader-hint span:last-child {
+  background: rgba(20, 110, 190, 0.55);
+}
+
+@keyframes reader-hint {
+  0%, 75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* Aviso de la app en la pantalla de inicio */
+.app-banner {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 12px;
+  background: var(--color-page-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.4);
+  color: var(--color-text-primary);
+  font-size: 13px;
+}
+
+.app-banner-icon {
+  color: #3ddc84;
+  font-size: 26px;
+}
+
+.app-banner p {
+  flex: 1;
+  margin: 0;
+  line-height: 1.35;
+}
+
+.app-banner p > * {
+  display: block;
+}
+
+.app-banner a {
+  flex-shrink: 0;
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.app-banner a:hover {
+  background: #1d4ed8;
 }
 
 /* Utilidades de posicionamiento y espaciado */

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import type { Archive } from '../types';
+import type { ComicPage } from '../types';
+import { archiveSource, nextToLoad, type PageSource } from './pageSource';
 
 const loadScript = (src: string): Promise<void> =>
   new Promise((resolve, reject) => {
@@ -52,12 +53,63 @@ const getSavedPage = (key: string, totalPages: number): number => {
   }
 };
 
+const openArchive = (file: File, password: string | null): Promise<PageSource> =>
+  new Promise((resolve, reject) => {
+    if (!window.archiveOpenFile) {
+      reject(new Error('No se pudo cargar el lector de archivos comprimidos. Recargá la página e intentá de nuevo.'));
+      return;
+    }
+    window.archiveOpenFile(file, password, (archive, err) => {
+      if (archive) resolve(archiveSource(archive));
+      else reject(err instanceof Error ? err : new Error(String(err)));
+    });
+  });
+
+const openSource = async (file: File, password: string | null): Promise<PageSource> => {
+  if (!/\.pdf$/i.test(file.name)) return openArchive(file, password);
+  // pdfjs-dist es pesado (~1.3MB con su worker); se carga solo cuando
+  // se abre un PDF, no en el bundle principal.
+  const { openPdf } = await import('./pdfProcessor');
+  return openPdf(file);
+};
+
+const measure = (url: string): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image.naturalHeight / image.naturalWidth);
+    image.onerror = () => reject(new Error('La imagen está dañada'));
+    image.src = url;
+  });
+
+// El cómic abierto. Vive en un ref: las páginas se preparan de fondo mientras se lee.
+interface Session {
+  source: PageSource;
+  done: boolean[];
+  current: number;
+  urls: string[];
+  closed: boolean;
+}
+
+const loadPage = async (session: Session, index: number): Promise<ComicPage> => {
+  const url = URL.createObjectURL(await session.source.load(index));
+  session.urls.push(url);
+  return { url, ratio: await measure(url), failed: false };
+};
+
+const closeSession = (session: Session | null) => {
+  if (!session) return;
+  session.closed = true;
+  session.urls.forEach((url) => URL.revokeObjectURL(url));
+  session.source.close?.();
+};
+
+const isPasswordError = (err: unknown): boolean => err instanceof Error && /password/i.test(err.message);
+
 export const useComicReader = () => {
-  const [images, setImages] = useState<string[]>([]);
+  const [pages, setPages] = useState<ComicPage[]>([]);
   const [currentPanel, setCurrentPanel] = useState<number>(0);
   const [comicName, setComicName] = useState<string>("");
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [loadingProgress, setLoadingProgress] = useState<number>(0);
   const [showButtons, setShowButtons] = useState<boolean>(false);
   const [passwordRequired, setPasswordRequired] = useState<boolean>(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
@@ -66,23 +118,21 @@ export const useComicReader = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingFileRef = useRef<File | null>(null);
   const comicKeyRef = useRef<string | null>(null);
+  const sessionRef = useRef<Session | null>(null);
+  const attemptRef = useRef(0); // para descartar una apertura si mientras tanto se eligió otro archivo
 
   // Guarda la página actual para retomar en la misma donde se quedó
   useEffect(() => {
-    if (!comicKeyRef.current || images.length === 0) return;
+    if (!comicKeyRef.current || pages.length === 0) return;
     try {
       localStorage.setItem(PROGRESS_STORAGE_PREFIX + comicKeyRef.current, String(currentPanel));
     } catch {
       // localStorage puede no estar disponible (ej. navegación privada); no es crítico
     }
-  }, [currentPanel, images.length]);
+  }, [currentPanel, pages.length]);
 
-  // Libera las blob URLs de las páginas cada vez que se reemplazan (nuevo cómic, cierre, o unmount)
-  useEffect(() => {
-    return () => {
-      images.forEach((url) => URL.revokeObjectURL(url));
-    };
-  }, [images]);
+  // Libera las imágenes y el archivo al desmontar
+  useEffect(() => () => closeSession(sessionRef.current), []);
 
   // Antes insertaba el alert a mano en el DOM (#alertArea), pero esa pantalla
   // puede desmontarse/remontarse como parte del mismo cambio de estado que
@@ -104,123 +154,109 @@ export const useComicReader = () => {
   // formato legítimo lo necesita.
   const MAX_FILE_SIZE_BYTES = 500 * 1024 * 1024;
 
-  const handleFile = (file: File, password: string | null = null) => {
-    console.log('try to parse ' + file.name);
+  const askPassword = (retry: boolean) => {
+    closeSession(sessionRef.current);
+    sessionRef.current = null;
+    setPages([]);
+    setShowButtons(false);
+    setIsLoading(false);
+    setPasswordRequired(true);
+    setPasswordError(retry ? 'Contraseña incorrecta, probá de nuevo.' : null);
+  };
 
+  // Prepara el resto de las páginas de a una, siempre las más cercanas a la que se está leyendo.
+  const loadRest = async (session: Session, password: string | null) => {
+    for (;;) {
+      const index = nextToLoad(session.done, session.current);
+      if (index === null || session.closed) return;
+      let page: ComicPage;
+      try {
+        page = await loadPage(session, index);
+      } catch (err) {
+        if (session.closed) return;
+        if (isPasswordError(err)) return askPassword(password !== null);
+        page = { url: null, ratio: null, failed: true };
+      }
+      if (session.closed) return;
+      session.done[index] = true;
+      setPages((prev) => prev.map((p, i) => (i === index ? page : p)));
+    }
+  };
+
+  const open = async (file: File, password: string | null) => {
+    const attempt = ++attemptRef.current;
+    try {
+      const source = await openSource(file, password);
+      if (attempt !== attemptRef.current) return source.close?.();
+      if (source.count === 0) {
+        source.close?.();
+        throw new Error('El archivo no contiene imágenes.');
+      }
+
+      const start = getSavedPage(getComicKey(file), source.count);
+      const session: Session = {
+        source,
+        done: new Array(source.count).fill(false),
+        current: start,
+        urls: [],
+        closed: false
+      };
+      sessionRef.current = session;
+
+      // Alcanza con tener lista la página donde se retoma para empezar a leer
+      let first: ComicPage;
+      try {
+        first = await loadPage(session, start);
+      } catch (err) {
+        if (isPasswordError(err)) throw err;
+        first = { url: null, ratio: null, failed: true };
+      }
+      if (session.closed) return;
+      session.done[start] = true;
+      setPages(
+        session.done.map((_, i) => (i === start ? first : { url: null, ratio: null, failed: false }))
+      );
+      setCurrentPanel(start);
+      setIsLoading(false);
+      setShowButtons(true);
+      loadRest(session, password);
+    } catch (err) {
+      if (attempt !== attemptRef.current) return;
+      if (isPasswordError(err)) return askPassword(password !== null);
+      console.error(err);
+      const message = err instanceof Error ? err.message : String(err);
+      doError(
+        /encrypted/i.test(message)
+          ? 'Este archivo está protegido con un método de cifrado que todavía no soportamos (CBZ/ZIP cifrado). Probá con la contraseña solo si es un CBR/RAR.'
+          : message
+      );
+      setIsLoading(false);
+    }
+  };
+
+  const handleFile = (file: File, password: string | null = null) => {
     if (file.size > MAX_FILE_SIZE_BYTES) {
       doError(`El archivo es demasiado grande (máximo ${MAX_FILE_SIZE_BYTES / (1024 * 1024)}MB).`);
       return;
     }
 
     pendingFileRef.current = file;
+    closeSession(sessionRef.current);
+    sessionRef.current = null;
 
     // Extraer nombre del archivo sin extensión
-    const fileName = file.name.replace(/\.(cbr|cbz|zip|rar|pdf)$/i, '');
-    setComicName(fileName);
+    setComicName(file.name.replace(/\.(cbr|cbz|zip|rar|pdf)$/i, ''));
     comicKeyRef.current = getComicKey(file);
 
-    setImages([]);
+    setPages([]);
     setCurrentPanel(0);
     setShowButtons(false);
     setPasswordRequired(false);
     setPasswordError(null);
     setErrorMessage(null);
     setIsLoading(true);
-    setLoadingProgress(0);
 
-    if (/\.pdf$/i.test(file.name)) {
-      // pdfjs-dist es pesado (~1.3MB con su worker); se carga solo cuando
-      // se abre un PDF, no en el bundle principal.
-      import('./pdfProcessor')
-        .then(({ processPdfFile }) => processPdfFile(file, setLoadingProgress))
-        .then((newImages) => {
-          setImages(newImages);
-          setCurrentPanel(getSavedPage(comicKeyRef.current!, newImages.length));
-          setIsLoading(false);
-          setShowButtons(true);
-        })
-        .catch((err: Error) => {
-          console.error(err);
-          doError(err.message);
-          setIsLoading(false);
-        });
-      return;
-    }
-
-    if (window.archiveOpenFile) {
-      window.archiveOpenFile(file, password, (archive: Archive | null, err: unknown) => {
-        if (archive) {
-          console.info('Uncompressing ' + archive.archive_type + ' ...');
-
-          // Orden alfabético por nombre: las entradas pueden descomprimirse en
-          // cualquier orden (el tiempo de descompresión varía por entrada), así
-          // que cada resultado se escribe en su índice fijo, no con push().
-          const imageArchive = archive.entries
-            .filter((e) => e.is_file)
-            .sort((a, b) => a.name.localeCompare(b.name));
-          const newImages: string[] = new Array(imageArchive.length);
-          let processedCount = 0;
-          let aborted = false;
-
-          imageArchive.forEach((entry, index) => {
-            entry.readData((data, entryErr) => {
-              if (aborted) return;
-
-              if (!data) {
-                // Entrada no legible: si es por contraseña (algunos RAR cifran
-                // el contenido pero no los nombres, asi que esto recien se
-                // detecta aca y no al abrir el archivo), pedirla y frenar;
-                // antes este caso quedaba colgado para siempre sin feedback.
-                const message = entryErr instanceof Error ? entryErr.message : String(entryErr);
-                if (/password/i.test(message)) {
-                  aborted = true;
-                  setPasswordRequired(true);
-                  setPasswordError(password ? 'Contraseña incorrecta, probá de nuevo.' : null);
-                  setIsLoading(false);
-                }
-                return;
-              }
-
-              const url = URL.createObjectURL(new Blob([data]));
-              newImages[index] = url;
-              processedCount++;
-
-              const progress = Math.floor((processedCount / imageArchive.length) * 100);
-              setLoadingProgress(progress);
-
-              if (processedCount === imageArchive.length) {
-                setImages(newImages);
-                setCurrentPanel(getSavedPage(comicKeyRef.current!, newImages.length));
-                setIsLoading(false);
-                setShowButtons(true);
-              }
-            });
-          });
-        } else {
-          const message = err instanceof Error ? err.message : String(err);
-
-          if (/password/i.test(message)) {
-            setPasswordRequired(true);
-            setPasswordError(password ? 'Contraseña incorrecta, probá de nuevo.' : null);
-            setIsLoading(false);
-            return;
-          }
-
-          if (/encrypted/i.test(message)) {
-            doError('Este archivo está protegido con un método de cifrado que todavía no soportamos (CBZ/ZIP cifrado). Probá con la contraseña solo si es un CBR/RAR.');
-            setIsLoading(false);
-            return;
-          }
-
-          console.error(err);
-          doError(message);
-          setIsLoading(false);
-        }
-      });
-    } else {
-      doError('No se pudo cargar el lector de archivos comprimidos. Recargá la página e intentá de nuevo.');
-      setIsLoading(false);
-    }
+    open(file, password);
   };
 
   // Initialize external scripts
@@ -281,12 +317,14 @@ export const useComicReader = () => {
 
   const closeComic = () => {
     pendingFileRef.current = null;
-    setImages([]);
+    attemptRef.current++;
+    closeSession(sessionRef.current);
+    sessionRef.current = null;
+    setPages([]);
     setCurrentPanel(0);
     setShowButtons(false);
     setComicName("");
     setIsLoading(false);
-    setLoadingProgress(0);
     setPasswordRequired(false);
     setPasswordError(null);
     setErrorMessage(null);
@@ -303,34 +341,18 @@ export const useComicReader = () => {
     setPasswordError(null);
   };
 
-  const prevPanel = () => {
-    if (currentPanel > 0) {
-      window.scrollTo({ top: window.innerHeight * 0.3, behavior: 'smooth' });
-      setCurrentPanel(currentPanel - 1);
-    }
-  };
-
-  const nextPanel = () => {
-    if (currentPanel + 1 < images.length) {
-      window.scrollTo({ top: window.innerHeight * 0.3, behavior: 'smooth' });
-      setCurrentPanel(currentPanel + 1);
-    }
-  };
-
   const goToPage = (page: number) => {
-    if (page >= 0 && page < images.length) {
-      window.scrollTo({ top: window.innerHeight * 0.3, behavior: 'smooth' });
-      setCurrentPanel(page);
-    }
+    if (page < 0 || page >= pages.length) return;
+    if (sessionRef.current) sessionRef.current.current = page;
+    setCurrentPanel(page);
   };
 
   return {
     // State
-    images,
+    pages,
     currentPanel,
     comicName,
     isLoading,
-    loadingProgress,
     showButtons,
     passwordRequired,
     passwordError,
@@ -342,8 +364,6 @@ export const useComicReader = () => {
     handleFilesChange,
     triggerFileInput,
     closeComic,
-    prevPanel,
-    nextPanel,
     goToPage,
     submitPassword,
     cancelPassword,

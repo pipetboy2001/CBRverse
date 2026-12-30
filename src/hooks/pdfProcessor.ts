@@ -1,41 +1,39 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import type { PageSource } from './pageSource';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
-// Convierte cada página de un PDF en una imagen (blob URL), en orden.
-export const processPdfFile = async (
-  file: File,
-  onProgress: (progress: number) => void
-): Promise<string[]> => {
-  const arrayBuffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-  const images: string[] = [];
+const PAGE_WIDTH = 1600; // el mismo ancho que usa la app: se lee bien también con zoom
+const MAX_HEIGHT = 4 * PAGE_WIDTH;
 
-  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-    const page = await pdf.getPage(pageNum);
-    const viewport = page.getViewport({ scale: 1.5 });
-    const canvas = document.createElement('canvas');
-    const context = canvas.getContext('2d');
-    if (!context) {
-      throw new Error('No se pudo crear el contexto del canvas');
-    }
+// Cada página del PDF se dibuja recién cuando se pide.
+export const openPdf = async (file: File): Promise<PageSource> => {
+  const task = pdfjsLib.getDocument({ data: await file.arrayBuffer() });
+  const pdf = await task.promise;
 
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
+  return {
+    count: pdf.numPages,
+    load: async (index) => {
+      const page = await pdf.getPage(index + 1);
+      const { width, height } = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: Math.min(PAGE_WIDTH / width, MAX_HEIGHT / height) });
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('No se pudo crear el contexto del canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      await page.render({ canvasContext: context, viewport, canvas }).promise;
+      page.cleanup();
 
-    await page.render({ canvasContext: context, viewport, canvas }).promise;
-
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((b) => {
-        if (b) resolve(b);
-        else reject(new Error(`No se pudo generar la imagen de la página ${pageNum}`));
-      }, 'image/png');
-    });
-
-    images.push(URL.createObjectURL(blob));
-    onProgress(Math.floor((pageNum / pdf.numPages) * 100));
-  }
-
-  return images;
+      return new Promise((resolve, reject) => {
+        canvas.toBlob(
+          (blob) => (blob ? resolve(blob) : reject(new Error(`No se pudo generar la página ${index + 1}`))),
+          'image/jpeg',
+          0.9
+        );
+      });
+    },
+    close: () => void task.destroy(),
+  };
 };

@@ -1,21 +1,21 @@
-import React from 'react';
-import { WelcomeScreen, PasswordPrompt } from '../components/organisms';
+import React, { useRef } from 'react';
+import { WelcomeScreen, PasswordPrompt, type ComicViewerHandle } from '../components/organisms';
 import { ComicReaderTemplate } from '../components/templates';
 import { useComicReader } from '../hooks/useComicReader';
 import { useViewMode } from '../hooks/useViewMode';
 import { useUIState } from '../hooks/useUIState';
 import { useKeyboardNavigation } from '../hooks/useKeyboardNavigation';
 import { useTheme } from '../hooks/useTheme';
+import { useWakeLock } from '../hooks/useWakeLock';
 import { ConfigOption } from '../types';
 
 export const ComicReaderPage: React.FC = () => {
   // Hooks
   const {
-    images,
+    pages,
     currentPanel,
     comicName,
     isLoading,
-    loadingProgress,
     showButtons,
     passwordRequired,
     passwordError,
@@ -24,8 +24,6 @@ export const ComicReaderPage: React.FC = () => {
     handleFilesChange,
     triggerFileInput,
     closeComic,
-    prevPanel,
-    nextPanel,
     goToPage,
     submitPassword,
     cancelPassword,
@@ -37,18 +35,22 @@ export const ComicReaderPage: React.FC = () => {
     isFullscreen,
     zoomLevel,
     readingDirection,
+    pageFit,
     rotation,
     toggleCascadeMode,
     toggleFullscreen,
-    scrollToPage,
-    zoomIn,
-    zoomOut,
+    setZoom,
     toggleReadingDirection,
+    togglePageFit,
     rotateClockwise
   } = useViewMode();
 
   const {
     showConfigMenu,
+    barsVisible,
+    toggleBars,
+    showBars,
+    hideBars,
     toggleConfigMenu,
     closeConfigMenu
   } = useUIState();
@@ -56,16 +58,16 @@ export const ComicReaderPage: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
 
   // Navegación por teclado
-  useKeyboardNavigation(
-    images,
-    currentPanel,
-    cascadeMode,
-    prevPanel,
-    nextPanel,
-    goToPage,
-    scrollToPage,
-    readingDirection
-  );
+  const viewerRef = useRef<ComicViewerHandle>(null);
+  useKeyboardNavigation(viewerRef, pages.length, currentPanel, cascadeMode, readingDirection, hideBars);
+
+  useWakeLock(pages.length > 0);
+
+  // Las barras quedaron escondidas del cómic anterior
+  const handleClose = () => {
+    closeComic();
+    showBars();
+  };
 
   // Configurar opciones del menú
   const configOptions: ConfigOption[] = [
@@ -79,6 +81,22 @@ export const ComicReaderPage: React.FC = () => {
       status: 'Activar',
       action: () => {
         toggleCascadeMode();
+        closeConfigMenu();
+      }
+    },
+    {
+      id: 'page-fit',
+      icon: pageFit === 'width' ? 'arrows-angle-contract' : 'arrows-expand-vertical',
+      title: pageFit === 'width' ? 'Ver la página entera' : 'Ajustar al ancho',
+      description: cascadeMode
+        ? 'Solo en Modo Página'
+        : pageFit === 'width'
+          ? 'Achicarla para que entre en la pantalla sin bajar'
+          : 'Página más grande; hay que bajar para terminarla',
+      status: 'Cambiar',
+      disabled: cascadeMode,
+      action: () => {
+        togglePageFit();
         closeConfigMenu();
       }
     },
@@ -151,26 +169,27 @@ export const ComicReaderPage: React.FC = () => {
   // Template principal del lector
   return (
     <ComicReaderTemplate 
-      images={images}
+      pages={pages}
       currentPanel={currentPanel}
       comicName={comicName}
       isLoading={isLoading}
-      loadingProgress={loadingProgress}
-      showButtons={showButtons}
+      viewerRef={viewerRef}
       cascadeMode={cascadeMode}
       zoomLevel={zoomLevel}
       readingDirection={readingDirection}
+      pageFit={pageFit}
       rotation={rotation}
+      barsVisible={barsVisible}
       showConfigMenu={showConfigMenu}
       configOptions={configOptions}
       onToggleConfigMenu={toggleConfigMenu}
       onCloseConfigMenu={closeConfigMenu}
-      onCloseComic={closeComic}
-      onPrevious={prevPanel}
-      onNext={nextPanel}
-      onZoomIn={zoomIn}
-      onZoomOut={zoomOut}
+      onCloseComic={handleClose}
+      onPageChange={goToPage}
+      onZoomChange={setZoom}
       onRotate={rotateClockwise}
+      onToggleBars={toggleBars}
+      onHideBars={hideBars}
       errorMessage={errorMessage}
       onDismissError={clearError}
     />
