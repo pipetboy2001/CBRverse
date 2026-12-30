@@ -42,11 +42,13 @@ const FILTERS_BY_SOURCE = {
   ],
 };
 
-// Solo marmota deja elegir el orden; megabanana no publica por número, siempre van primero sus series nuevas.
-const ORDERS = [
-  { key: 'latest', label: 'Recientes' },
-  { key: 'new-manga', label: 'Series nuevas' },
-];
+// Solo marmota deja elegir el orden. megabanana no publica por número y siempre da primero sus series nuevas:
+// se muestra esa única opción para que se sepa qué se está viendo.
+const NEW_SERIES = { key: 'new-manga', label: 'Series nuevas' };
+const ORDERS_BY_SOURCE = {
+  marmota: [{ key: 'latest', label: 'Recientes' }, NEW_SERIES],
+  megabanana: [NEW_SERIES],
+};
 
 const TILE_TARGET_WIDTH = 150;
 const TILE_MAX_WIDTH = 200;
@@ -95,12 +97,12 @@ function SourceHeaderButton({ label, icon, onPress }) {
   );
 }
 
-function OrderTabs({ value, onChange }) {
+function OrderTabs({ options, value, onChange }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.orders} accessibilityRole="tablist">
-      {ORDERS.map((o) => {
-        const active = o.key === value;
+      {options.map((o) => {
+        const active = options.length === 1 || o.key === value;
         return (
           <Pressable
             key={o.key}
@@ -123,7 +125,7 @@ export default function CatalogScreen({ navigation }) {
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [filter, setFilter] = useState('');
   const [filterMenuTop, setFilterMenuTop] = useState(null); // null: cerrado
-  const [order, setOrder] = useState(ORDERS[0].key);
+  const [order, setOrder] = useState('latest');
   const filterBtnRef = useRef(null);
   const [page, setPage] = useState(1);
   const { enabled: enabledSources, loaded: sourcesLoaded } = useSources();
@@ -157,8 +159,8 @@ export default function CatalogScreen({ navigation }) {
   }, [navigation, enabledSources, source]);
 
   const { data, isLoading, isFetching, isError, refetch } = useCatalogQuery(submittedQuery, page, filter, source, order);
-  const canOrder = source === 'marmota' && !submittedQuery; // una búsqueda va por relevancia
-  const showLatest = canOrder && order === 'latest';
+  const orders = !submittedQuery && ORDERS_BY_SOURCE[source]; // una búsqueda va por relevancia
+  const showLatest = source === 'marmota' && orders && order === 'latest'; // megabanana no informa el último número
   const activeFilter = filter && FILTERS_BY_SOURCE[source]?.find((f) => f.key === filter)?.label;
   const items = data?.items ?? [];
   const hasNext = data?.hasNext ?? false;
@@ -225,10 +227,12 @@ export default function CatalogScreen({ navigation }) {
           </Pressable>
         )}
       </View>
-      {canOrder && (
+      {orders && (
         <OrderTabs
+          options={orders}
           value={order}
           onChange={(o) => {
+            if (orders.length === 1) return; // no pisa el orden elegido en la otra fuente
             setOrder(o);
             setPage(1);
           }}
@@ -237,10 +241,16 @@ export default function CatalogScreen({ navigation }) {
 
       {isLoading ? (
         <View style={styles.skeletonGrid}>
-          {Array.from({ length: numColumns * 3 }).map((_, i) => (
-            <View key={i} style={[styles.card, { width: tileWidth }]}>
-              <Skeleton style={styles.cover} />
-              <Skeleton style={[styles.title, styles.skeletonTitle]} />
+          {/* Por filas y sin flexWrap, igual que la FlatList: dos tarjetas pueden medir algo más que el ancho. */}
+          {[0, 1, 2].map((row) => (
+            <View key={row} style={styles.skeletonRow}>
+              {Array.from({ length: numColumns }, (_, i) => (
+                <View key={i} style={[styles.card, { width: tileWidth }]}>
+                  <Skeleton style={styles.cover} />
+                  <Skeleton style={styles.skeletonTitle} />
+                  {showLatest && <Skeleton style={styles.skeletonLatest} />}
+                </View>
+              ))}
             </View>
           ))}
         </View>
@@ -251,7 +261,7 @@ export default function CatalogScreen({ navigation }) {
           key={`${numColumns}-${filter}-${source}-${order}`} // back to the top when any of them changes
           numColumns={numColumns}
           contentContainerStyle={{ padding: 8, paddingBottom: insets.bottom + 16, alignItems: 'center' }}
-          columnWrapperStyle={{ justifyContent: 'flex-start' }}
+          columnWrapperStyle={{ width: tileWidth * numColumns }} // una última fila incompleta queda a la izquierda
           refreshControl={<RefreshControl refreshing={isFetching && !isLoading} onRefresh={refetch} tintColor={c.text} />}
           ListEmptyComponent={
             isError ? (
@@ -271,7 +281,10 @@ export default function CatalogScreen({ navigation }) {
               style={[styles.card, { width: tileWidth }]}
               onPress={() => navigation.navigate('Series', { slug: item.slug, title: item.title })}
             >
-              <CoverImage uri={item.cover} style={styles.cover} resizeMode="cover" />
+              {/* El fondo queda a la vista mientras baja la portada; si no, al irse el skeleton habría un hueco. */}
+              <View style={styles.cover}>
+                <CoverImage uri={item.cover} style={StyleSheet.absoluteFill} resizeMode="cover" />
+              </View>
               <Text style={styles.title} numberOfLines={2}>
                 {item.title}
               </Text>
@@ -283,11 +296,11 @@ export default function CatalogScreen({ navigation }) {
             </Pressable>
           )}
           ListFooterComponent={
-            <View style={styles.pager}>
+            (page > 1 || hasNext) && <View style={styles.pager}>
               <Pressable
                 disabled={page <= 1}
                 onPress={() => setPage((p) => p - 1)}
-                style={[styles.pagerBtn, page <= 1 && styles.pagerBtnDisabled]}
+                style={[styles.pagerBtn, page <= 1 && styles.pagerBtnHidden]}
               >
                 <Text style={styles.pagerText}>Anterior</Text>
               </Pressable>
@@ -297,7 +310,7 @@ export default function CatalogScreen({ navigation }) {
               <Pressable
                 disabled={!hasNext}
                 onPress={() => setPage((p) => p + 1)}
-                style={[styles.pagerBtn, !hasNext && styles.pagerBtnDisabled]}
+                style={[styles.pagerBtn, !hasNext && styles.pagerBtnHidden]}
               >
                 <Text style={styles.pagerText}>Siguiente</Text>
               </Pressable>
@@ -408,10 +421,13 @@ const makeStyles = (c) =>
   },
   clearBtn: { position: 'absolute', right: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   card: { padding: 6 },
-  cover: { width: '100%', aspectRatio: 2 / 3, borderRadius: 6, backgroundColor: c.surfaceHigh },
+  cover: { width: '100%', aspectRatio: 2 / 3, borderRadius: 6, overflow: 'hidden', backgroundColor: c.surfaceHigh },
   title: { color: c.text, fontSize: 11, marginTop: 4 },
-  skeletonGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', padding: 8 },
-  skeletonTitle: { height: 12, width: '70%' },
+  skeletonGrid: { flex: 1, overflow: 'hidden', alignItems: 'center', padding: 8 },
+  skeletonRow: { flexDirection: 'row' },
+  // Barra + márgenes = el alto de una línea de title y de latest.
+  skeletonTitle: { height: 11, width: '70%', marginTop: 6, marginBottom: 2, borderRadius: 4 },
+  skeletonLatest: { height: 10, width: '40%', marginTop: 4, marginBottom: 3, borderRadius: 4 },
   pager: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -421,7 +437,7 @@ const makeStyles = (c) =>
     width: '100%',
   },
   pagerBtn: { backgroundColor: c.surface, borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16 },
-  pagerBtnDisabled: { opacity: 0.4 },
+  pagerBtnHidden: { opacity: 0 }, // conserva su lugar: el resto de la barra no se corre al cambiar de página
   pagerText: { color: c.text, fontWeight: '600' },
   pagerLabel: { color: c.textSecondary, minWidth: 90, textAlign: 'center' },
 });
