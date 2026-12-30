@@ -9,6 +9,8 @@ npm run dev
 
 Node.js ≥ 22.19 (ver `engines` en `package.json`).
 
+Esto levanta el lector web. La app (`app/`) y el backend (`backend/`) son proyectos aparte, con sus propias dependencias: ver [app/README.md](./app/README.md) y [backend/README.md](./backend/README.md).
+
 ## Flujo de trabajo
 
 1. Si no existe, abrí un issue describiendo el bug o la mejora.
@@ -20,6 +22,7 @@ Node.js ≥ 22.19 (ver `engines` en `package.json`).
    npm run test
    npm run build
    ```
+   Si tocaste `app/` o `backend/`, corré `npm test` dentro de esa carpeta.
 5. Abrí el PR contra `dev` y enlazá el issue (`Closes #N`).
 
 ## Convención de commits
@@ -40,7 +43,7 @@ Ejemplos reales del repo:
 
 ## Tests
 
-Los tests usan Vitest + Testing Library (`npm run test`). Si tu cambio agrega lógica nueva no trivial (una rama condicional, un parser, manejo de errores), agregá o extendé un test que la cubra — no hace falta cobertura exhaustiva, pero sí una prueba de que el caso funciona.
+Los tests de la web usan Vitest + Testing Library (`npm run test`); los de `app/` y `backend/`, el runner de Node (`npm test`). Si tu cambio agrega lógica nueva no trivial (una rama condicional, un parser, manejo de errores), agregá o extendé un test que la cubra — no hace falta cobertura exhaustiva, pero sí una prueba de que el caso funciona.
 
 ## Pull requests
 
