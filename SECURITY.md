@@ -2,7 +2,7 @@
 
 ## Versiones soportadas
 
-CBRverse no tiene releases versionados todavía; se da soporte de seguridad solo a la rama `main`.
+Se da soporte de seguridad a la rama `main` (lector web y backend) y al [último release](https://github.com/pipetboy2001/CBRverse/releases/latest) de la app para Android.
 
 ## Reportar una vulnerabilidad
 
@@ -15,4 +15,6 @@ Vamos a confirmar la recepción y responder con una evaluación inicial lo antes
 
 ## Alcance
 
-CBRverse es una aplicación 100% cliente (sin backend, sin autenticación, sin datos persistidos del usuario). El principal riesgo relevante es el procesamiento de archivos `.cbr`/`.cbz`/`.zip`/`.rar`/`.pdf` provistos por el usuario en el navegador, incluyendo las librerías de descompresión vendored en `public/lib/`.
+- **Lector web:** funciona por completo en el navegador y no usa el backend para leer. El riesgo principal es el procesamiento de archivos `.cbr`/`.cbz`/`.zip`/`.rar`/`.pdf` provistos por el usuario, incluyendo las librerías de descompresión vendored en `public/lib/`.
+- **App para Android:** importación de archivos (módulo nativo `app/modules/comic-formats`), sesión guardada en el dispositivo y contenido obtenido de los sitios del catálogo.
+- **Backend:** cuentas, autenticación, historial de lectura, listas y panel de admin (`/admin`).
