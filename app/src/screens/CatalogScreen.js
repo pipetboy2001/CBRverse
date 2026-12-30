@@ -261,7 +261,7 @@ export default function CatalogScreen({ navigation }) {
           key={`${numColumns}-${filter}-${source}-${order}`} // back to the top when any of them changes
           numColumns={numColumns}
           contentContainerStyle={{ padding: 8, paddingBottom: insets.bottom + 16, alignItems: 'center' }}
-          columnWrapperStyle={{ justifyContent: 'flex-start' }}
+          columnWrapperStyle={{ width: tileWidth * numColumns }} // una última fila incompleta queda a la izquierda
           refreshControl={<RefreshControl refreshing={isFetching && !isLoading} onRefresh={refetch} tintColor={c.text} />}
           ListEmptyComponent={
             isError ? (
