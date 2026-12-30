@@ -118,19 +118,24 @@ export default function ReaderScreen({ route, navigation }) {
   // medirse antes de entrar en pantalla: si una crece mientras se sube por ella, la lectura salta.
   useEffect(() => {
     if (resumedIndex !== index || !(current.ci in chapterStart)) return;
-    const at = chapterStart[current.ci] + current.page;
-    const ahead = items.slice(at, at + PRELOAD_AHEAD + 1);
-    const behind = items.slice(Math.max(at - PRELOAD_BEHIND, 0), at).reverse();
-    for (const { uri } of [...ahead, ...behind]) {
-      if (!uri || preloaded.current.has(uri)) continue;
-      preloaded.current.add(uri);
-      // Con callbacks y no con promesa: en web solo existe esta forma.
-      Image.getSize(
-        uri,
-        (width, height) => width > 0 && height > 0 && saveRatio(uri, height / width),
-        () => preloaded.current.delete(uri) // se intenta de nuevo más adelante; la página muestra su propio error
-      );
-    }
+    const preload = () => {
+      const at = chapterStart[current.ci] + current.page;
+      const ahead = items.slice(at, at + PRELOAD_AHEAD + 1);
+      const behind = items.slice(Math.max(at - PRELOAD_BEHIND, 0), at).reverse();
+      for (const { uri } of [...ahead, ...behind]) {
+        if (!uri || preloaded.current.has(uri)) continue;
+        preloaded.current.add(uri);
+        // Con callbacks y no con promesa: en web solo existe esta forma.
+        Image.getSize(
+          uri,
+          (width, height) => width > 0 && height > 0 && saveRatio(uri, height / width),
+          () => preloaded.current.delete(uri) // se intenta de nuevo más adelante; la página muestra su propio error
+        );
+      }
+    };
+    // La espera evita bajar todo lo que se cruza al arrastrar la barra de páginas en un capítulo largo.
+    const t = setTimeout(preload, 150);
+    return () => clearTimeout(t);
   }, [current.ci, current.page, items.length, resumedIndex, index]);
 
   // El cartel de "tocá para avanzar/retroceder" aparece al abrir y cada vez que
