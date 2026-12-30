@@ -15,6 +15,14 @@ export const BASE_URL = 'https://vigneta.vercel.app';
 export const PRIVACY_URL = 'https://cbrverse.vercel.app/privacidad.html';
 export const TERMS_URL = 'https://cbrverse.vercel.app/terminos.html';
 
+const LATEST_RELEASE_URL = 'https://api.github.com/repos/pipetboy2001/CBRverse/releases/latest';
+
+export async function getLatestRelease() {
+  const res = await fetch(LATEST_RELEASE_URL, { headers: { Accept: 'application/vnd.github+json' } });
+  if (!res.ok) throw new Error(`GitHub releases -> ${res.status}`);
+  return res.json();
+}
+
 function authHeaders(token) {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }

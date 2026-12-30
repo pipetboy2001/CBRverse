@@ -8,6 +8,7 @@ import { AuthProvider, useAuth } from './src/AuthContext';
 import { ThemeProvider, useTheme } from './src/theme';
 import { CoverCacheProvider } from './src/coverCache';
 import BrandTitle from './src/Logo';
+import UpdateNotice from './src/UpdateNotice';
 import LoginScreen from './src/screens/LoginScreen';
 import CatalogScreen from './src/screens/CatalogScreen';
 import SeriesScreen from './src/screens/SeriesScreen';
@@ -35,33 +36,37 @@ const TAB_ICONS = {
 function MainTabs() {
   const { colors: c } = useTheme();
   return (
-    <Tab.Navigator
-      initialRouteName="Biblioteca"
-      screenOptions={({ route }) => ({
-        tabBarActiveTintColor: c.primary,
-        tabBarInactiveTintColor: c.textMuted,
-        tabBarStyle: { backgroundColor: c.background, borderTopColor: c.border },
-        // Con el tamaño default de RN quedan apretadas; achicar labels e íconos les da aire.
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
-        tabBarItemStyle: { paddingHorizontal: 0 },
-        headerStyle: { backgroundColor: c.background },
-        headerTitleAlign: 'left',
-        headerTitle: ({ children }) => <BrandTitle section={children} />,
-        sceneStyle: { backgroundColor: c.background },
-        tabBarIcon: ({ color, size }) => (
-          <Ionicons name={TAB_ICONS[route.name]} size={Math.min(size, 22)} color={color} />
-        ),
-      })}
-    >
-      <Tab.Screen name="Biblioteca" component={TagsScreen} options={{ title: 'Biblioteca' }} />
-      <Tab.Screen name="Historial" component={LibraryScreen} options={{ title: 'Historial' }} />
-      <Tab.Screen name="Explorar" component={CatalogScreen} options={{ tabBarLabel: 'Explorar' }} />
-      <Tab.Screen
-        name="Configuracion"
-        component={SettingsScreen}
-        options={{ title: 'Configuración', tabBarLabel: 'Ajustes' }}
-      />
-    </Tab.Navigator>
+    <>
+      <Tab.Navigator
+        initialRouteName="Biblioteca"
+        screenOptions={({ route }) => ({
+          tabBarActiveTintColor: c.primary,
+          tabBarInactiveTintColor: c.textMuted,
+          tabBarStyle: { backgroundColor: c.background, borderTopColor: c.border },
+          // Con el tamaño default de RN quedan apretadas; achicar labels e íconos les da aire.
+          tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
+          // La onda de Android al tocar es un círculo que se sale del botón: se recorta a un rectángulo redondeado.
+          tabBarItemStyle: { paddingHorizontal: 0, borderRadius: 16, overflow: 'hidden' },
+          headerStyle: { backgroundColor: c.background },
+          headerTitleAlign: 'left',
+          headerTitle: ({ children }) => <BrandTitle section={children} />,
+          sceneStyle: { backgroundColor: c.background },
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name={TAB_ICONS[route.name]} size={Math.min(size, 22)} color={color} />
+          ),
+        })}
+      >
+        <Tab.Screen name="Biblioteca" component={TagsScreen} options={{ title: 'Biblioteca' }} />
+        <Tab.Screen name="Historial" component={LibraryScreen} options={{ title: 'Historial' }} />
+        <Tab.Screen name="Explorar" component={CatalogScreen} options={{ tabBarLabel: 'Explorar' }} />
+        <Tab.Screen
+          name="Configuracion"
+          component={SettingsScreen}
+          options={{ title: 'Configuración', tabBarLabel: 'Ajustes' }}
+        />
+      </Tab.Navigator>
+      <UpdateNotice />
+    </>
   );
 }
 
