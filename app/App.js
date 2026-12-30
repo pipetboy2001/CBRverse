@@ -31,7 +31,7 @@ const TAB_ICONS = {
   Biblioteca: 'library',
   Historial: 'time',
   Explorar: 'compass',
-  Configuracion: 'settings',
+  Ajustes: 'settings',
 };
 
 // React Navigation no deja elegir el color de la onda de Android y el suyo es muy oscuro para llenar todo el
@@ -73,11 +73,7 @@ function MainTabs() {
         <Tab.Screen name="Biblioteca" component={TagsScreen} options={{ title: 'Biblioteca' }} />
         <Tab.Screen name="Historial" component={LibraryScreen} options={{ title: 'Historial' }} />
         <Tab.Screen name="Explorar" component={CatalogScreen} options={{ tabBarLabel: 'Explorar' }} />
-        <Tab.Screen
-          name="Configuracion"
-          component={SettingsScreen}
-          options={{ title: 'Configuración', tabBarLabel: 'Ajustes' }}
-        />
+        <Tab.Screen name="Ajustes" component={SettingsScreen} />
       </Tab.Navigator>
       <UpdateNotice />
     </>
