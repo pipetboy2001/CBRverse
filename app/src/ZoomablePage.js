@@ -5,7 +5,6 @@ import { focalOffset, panScroll } from './readerMath';
 const MAX_SCALE = 4;
 const DOUBLE_TAP_SCALE = 2.5;
 const DOUBLE_TAP_MS = 280;
-const FOCUS_MS = 300;
 const SWIPE_MIN = 40; // px
 const FLING_MIN_SPEED = 0.1; // px/ms
 const FLING_MAX_PAUSE = 50; // ms: si el dedo se detuvo antes de soltar, no hay inercia
@@ -23,7 +22,7 @@ const middle = ([a, b]) => ({ x: (a.pageX + b.pageX) / 2, y: (a.pageY + b.pageY)
 // se queda con el gesto entero y no deja mover en diagonal, así que con zoom el arrastre se maneja acá en
 // los dos ejes, inercia incluida, y la lista se mueve con scroll.to. Quien la usa debe apagar el scroll
 // nativo mientras onZoomChange informe zoom.
-// focus: { scale, x, y } a donde llevar la vista (modo Viñetas). Mientras no se haga zoom a mano, arrastrar a los
+// focus: { scale, x, y } a donde llevar la vista en focusMs (modo Viñetas). Mientras no se haga zoom a mano, arrastrar a los
 // lados no mueve la página sino que llama a onSwipe(1 | -1), y un toque responde sin esperar un segundo toque.
 export default function ZoomablePage({
   children,
@@ -35,6 +34,7 @@ export default function ZoomablePage({
   onZoomChange,
   scroll,
   focus,
+  focusMs,
   onSwipe,
 }) {
   const scale = useRef(new Animated.Value(1)).current;
@@ -87,7 +87,7 @@ export default function ZoomablePage({
   useEffect(() => {
     if (!focus) return;
     g.manual = false;
-    moveTo(focus.scale, focus.x, focus.y, g.focused ? FOCUS_MS : 0); // la primera vez aparece ya en su lugar
+    moveTo(focus.scale, focus.x, focus.y, g.focused ? focusMs : 0); // la primera vez aparece ya en su lugar
     g.focused = true;
   }, [focus?.scale, focus?.x, focus?.y]);
 

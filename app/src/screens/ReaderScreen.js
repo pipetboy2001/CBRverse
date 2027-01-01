@@ -20,11 +20,13 @@ import { useTheme } from '../theme';
 import {
   MANGA_SIDE_KEY,
   MANGA_SIDES,
+  PANEL_PREFS,
   READER_DIRECTIONS as DIRECTIONS,
   READER_MODE_KEY as MODE_KEY,
   READER_MODES as MODES,
   READER_ORIENTATION_KEY,
   READER_ORIENTATIONS,
+  usePanelPrefs,
 } from '../readerPrefs';
 
 const lockOrientation = (landscape) =>
@@ -66,6 +68,7 @@ export default function ReaderScreen({ route, navigation }) {
   // Modo Viñetas: el elemento de la lista que se está viendo y en qué paso va (ver readingSteps).
   const [spot, setSpot] = useState({ item: 0, step: 0 });
   const [wholePage, setWholePage] = useState(false);
+  const [panelPrefs, savePanelPref] = usePanelPrefs();
   // Chapters are chained: the list holds chapters[index .. index + loadedCount - 1].
   const [loadedCount, setLoadedCount] = useState(1);
   const [current, setCurrent] = useState({ ci: index, page: 0 });
@@ -213,6 +216,11 @@ export default function ReaderScreen({ route, navigation }) {
     saveDirection(storage, seriesSlug, d);
   };
 
+  const changePanelPref = (name, v) => {
+    if (name === 'start') goToItem(spot.item); // cambian los pasos de la página: se muestra desde el primero
+    savePanelPref(name, v);
+  };
+
   const changeMangaSide = (side) => {
     if (side === mangaSide) return;
     keepPage();
@@ -354,7 +362,12 @@ export default function ReaderScreen({ route, navigation }) {
   const stepsOf = (i) => {
     const panels = detected[nearby.indexOf(i)]?.data;
     const ratio = ratios[items[i].uri];
-    return panels && ratio ? readingSteps(panels, ratio, items[i].page === 0, manga) : [WHOLE_PAGE];
+    if (!panels || !ratio) return [WHOLE_PAGE];
+    return readingSteps(panels, ratio, {
+      isCover: items[i].page === 0,
+      rtl: manga,
+      pageFirst: panelPrefs.start === 'page',
+    });
   };
 
   // Las páginas vecinas ya esperan en el paso al que se llega: la primera viñeta al avanzar, la última al volver.
@@ -376,7 +389,8 @@ export default function ReaderScreen({ route, navigation }) {
   };
 
   const renderGuided = (item, i) => {
-    const page = { width: pageW, height: pageH, onTap: onPageTap, onSwipe: (dir) => turnPanel(dir * rightward) };
+    const focusMs = PANEL_PREFS.speed.options[panelPrefs.speed].ms;
+    const page = { width: pageW, height: pageH, focusMs, onTap: onPageTap, onSwipe: (dir) => turnPanel(dir * rightward) };
     if (item.type === 'end') {
       return (
         <ZoomablePage {...page} focus={NO_FOCUS}>
@@ -392,7 +406,7 @@ export default function ReaderScreen({ route, navigation }) {
     return (
       <ZoomablePage {...page} insetX={insetX} insetY={insetY} focus={frame ? frameFocus(frame, viewW, viewH) : NO_FOCUS}>
         <PageImage uri={item.uri} onRatio={saveRatio} style={{ width: '100%', height: '100%' }} />
-        {frame && <Shade {...frame} />}
+        {frame && <Shade {...frame} opacity={PANEL_PREFS.shade.options[panelPrefs.shade].opacity} />}
       </ZoomablePage>
     );
   };
@@ -551,6 +565,13 @@ export default function ReaderScreen({ route, navigation }) {
                     <Text style={styles.settingsHint}>{MANGA_SIDES[mangaSide].hint} Vale para todos tus mangas.</Text>
                   </>
                 )}
+                {guided &&
+                  Object.entries(PANEL_PREFS).map(([name, { title, options }]) => (
+                    <View key={name} style={styles.settingsGroup}>
+                      <Text style={styles.settingsLabel}>{title}</Text>
+                      <Segment options={options} value={panelPrefs[name]} onChange={(v) => changePanelPref(name, v)} />
+                    </View>
+                  ))}
                 <Text style={styles.settingsLabel}>Zoom</Text>
                 <Text style={styles.settingsHint}>
                   Pellizca o toca dos veces una página para acercar. Arrastra para moverte y toca dos veces para volver.
@@ -616,9 +637,9 @@ export default function ReaderScreen({ route, navigation }) {
 }
 
 // Oscurece la página alrededor de la viñeta.
-function Shade({ left, top, width, height }) {
+function Shade({ left, top, width, height, opacity }) {
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+    <View style={[StyleSheet.absoluteFill, { opacity }]} pointerEvents="none">
       <View style={[styles.shade, { left: 0, right: 0, top: 0, height: top }]} />
       <View style={[styles.shade, { left: 0, right: 0, top: top + height, bottom: 0 }]} />
       <View style={[styles.shade, { left: 0, width: left, top, height }]} />
@@ -639,7 +660,7 @@ function Segment({ options, value, onChange }) {
           accessibilityRole="button"
           accessibilityState={{ selected: value === key }}
         >
-          <Ionicons name={o.icon} size={16} color={value === key ? c.onPrimary : '#fff'} />
+          {o.icon && <Ionicons name={o.icon} size={16} color={value === key ? c.onPrimary : '#fff'} />}
           <Text style={[styles.segmentText, value === key && { color: c.onPrimary }]}>{o.label}</Text>
         </Pressable>
       ))}
@@ -659,7 +680,7 @@ function ActionButton({ icon, label, active, onPress }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
   error: { color: '#f66', textAlign: 'center', marginTop: 120 },
-  shade: { position: 'absolute', backgroundColor: 'rgba(0, 0, 0, 0.65)' },
+  shade: { position: 'absolute', backgroundColor: '#000' },
   loadingPage: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   loadingPageSkeleton: { width: '80%', aspectRatio: 2 / 3, borderRadius: 8, backgroundColor: '#242424' },
   disabled: { opacity: 0.35 },
@@ -736,6 +757,7 @@ const styles = StyleSheet.create({
     borderColor: '#2a2a2a',
   },
   settingsContent: { padding: 16, gap: 8 },
+  settingsGroup: { gap: 8 },
   settingsLabel: { color: '#aaa', fontSize: 12, fontWeight: '700', textTransform: 'uppercase', marginTop: 4 },
   settingsHint: { color: '#888', fontSize: 13, lineHeight: 18 },
   segment: { flexDirection: 'row', backgroundColor: '#111', borderRadius: 10, padding: 4, gap: 4 },

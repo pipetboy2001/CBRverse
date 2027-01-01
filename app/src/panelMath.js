@@ -28,13 +28,14 @@ function parts([x0, y0, x1, y1], ratio, rtl) {
 }
 
 // Lo que se va mostrando de una página, en orden. Una portada se ve entera, sin recorrerla.
-// `panels` ya viene en el orden de lectura.
-export function readingSteps(panels, ratio, isCover, rtl) {
+// `panels` ya viene en el orden de lectura. Con pageFirst, antes de la primera viñeta se ve la página entera.
+export function readingSteps(panels, ratio, { isCover, rtl, pageFirst } = {}) {
   if (isCover || !panels.length) return [WHOLE_PAGE];
-  return panels.flatMap((p) => {
+  const steps = panels.flatMap((p) => {
     const big = (p[2] - p[0]) * (p[3] - p[1]) >= BIG_AREA;
     return big ? [p, ...parts(p, ratio, rtl)] : [p];
   });
+  return pageFirst && panels.length > 1 ? [WHOLE_PAGE, ...steps] : steps; // una sola viñeta ya es casi la página
 }
 
 // Dónde cae una zona dentro de una vista que muestra la página entera y centrada.
