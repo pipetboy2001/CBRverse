@@ -5,7 +5,8 @@ import { useAuth } from '../AuthContext';
 import { useAccountQuery, useDownloadItems, useDownloadsQuery } from '../queries';
 import { READER_MODES, READER_ORIENTATIONS, useReaderPrefs } from '../readerPrefs';
 import { SCHEMES, THEME_MODES, useTheme } from '../theme';
-import { SOURCES, useSources } from '../sources';
+import { SOURCES } from '../catalogSources';
+import { useSources } from '../sources';
 import { useCoverCache } from '../coverCache';
 
 export default function SettingsScreen({ navigation }) {

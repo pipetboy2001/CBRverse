@@ -18,37 +18,9 @@ import OptionMenu, { measureMenuTop } from '../OptionMenu';
 import Skeleton from '../Skeleton';
 import { tapFeedback } from '../haptics';
 import { issueLabel, releaseLabel } from '../issueLabels';
-import { SOURCES, useSources } from '../sources';
+import { SOURCES } from '../catalogSources';
+import { useSources } from '../sources';
 import { useThemedStyles, useTheme } from '../theme';
-
-// Keys are each site's own search parameters, so they differ per source.
-const FILTERS_BY_SOURCE = {
-  marmota: [
-    { key: '', label: 'Todos' },
-    { key: 'genre[]=marvel-comics', label: 'Marvel' },
-    { key: 'genre[]=dc-comics', label: 'DC' },
-    { key: 'genre[]=image-comics', label: 'Image' },
-    { key: 'genre[]=dark-horse', label: 'Dark Horse' },
-    { key: 'genre[]=indies', label: 'Indies' },
-    { key: 'status[]=on-going', label: 'En emisión' },
-  ],
-  megabanana: [
-    { key: '', label: 'Todos' },
-    { key: 'marvel', label: 'Marvel' },
-    { key: 'dc', label: 'DC' },
-    { key: 'image', label: 'Image' },
-    { key: 'dark-horse', label: 'Dark Horse' },
-    { key: 'independientes', label: 'Indies' },
-  ],
-};
-
-// Solo marmota deja elegir el orden. megabanana no publica por número y siempre da primero sus series nuevas:
-// se muestra esa única opción para que se sepa qué se está viendo.
-const NEW_SERIES = { key: 'new-manga', label: 'Series nuevas' };
-const ORDERS_BY_SOURCE = {
-  marmota: [{ key: 'latest', label: 'Recientes' }, NEW_SERIES],
-  megabanana: [NEW_SERIES],
-};
 
 const TILE_TARGET_WIDTH = 150;
 const TILE_MAX_WIDTH = 200;
@@ -128,9 +100,9 @@ export default function CatalogScreen({ navigation }) {
   }, [navigation, enabledSources, source]);
 
   const { data, isLoading, isFetching, isError, refetch } = useCatalogQuery(submittedQuery, page, filter, source, order);
-  const orders = !submittedQuery && ORDERS_BY_SOURCE[source]; // una búsqueda va por relevancia
-  const showLatest = source === 'marmota' && orders && order === 'latest'; // megabanana no informa el último número
-  const activeFilter = filter && FILTERS_BY_SOURCE[source]?.find((f) => f.key === filter)?.label;
+  const orders = submittedQuery ? null : SOURCES[source]?.orders; // una búsqueda va por relevancia
+  const showLatest = orders?.find((o) => o.key === order)?.showsLatest;
+  const activeFilter = filter && SOURCES[source]?.filters.find((f) => f.key === filter)?.label;
   const items = data?.items ?? [];
   const hasNext = data?.hasNext ?? false;
   const { width } = useWindowDimensions();
@@ -290,7 +262,7 @@ export default function CatalogScreen({ navigation }) {
       <OptionMenu
         top={filterMenuTop}
         onClose={() => setFilterMenuTop(null)}
-        options={FILTERS_BY_SOURCE[source] ?? []}
+        options={SOURCES[source]?.filters ?? []}
         value={filter}
         onSelect={(f) => {
           tapFeedback();
