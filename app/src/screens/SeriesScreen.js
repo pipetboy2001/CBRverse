@@ -13,9 +13,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import CoverImage from '../CoverImage';
+import CoverImage, { CoverBackdrop } from '../CoverImage';
+import { ProgressBar, pageLabel } from '../ContinueReading';
 import Skeleton from '../Skeleton';
 import {
   DEFAULT_LIST,
@@ -31,8 +32,8 @@ import {
 } from '../queries';
 import { useAuth, storage } from '../AuthContext';
 import { isLocal } from '../localComics';
-import { releaseLabel } from '../issueLabels';
-import { useStartFollowing } from '../useSavedSeries';
+import { issueLabel, releaseLabel } from '../issueLabels';
+import { pageProgressQuery, useStartFollowing } from '../useSavedSeries';
 import { getDownloadedChapterSlugs, deleteDownloadedChapter } from '../downloads';
 import { loadLastChapterSlug } from '../readingProgress';
 import { tapFeedback, successFeedback } from '../haptics';
@@ -186,12 +187,15 @@ function SeriesHeader({
 
   const nextIndex = resumeIndex(series, lastChapterSlug);
   const allRead = nextIndex === -1;
-  const hasStarted = series.readSlugs.length > 0 || series.chapters[nextIndex]?.slug === lastChapterSlug;
+  const next = series.chapters[nextIndex];
+  const { data: progress } = useQuery(pageProgressQuery(series.slug, next?.slug));
+  const readCount = series.chapters.filter((ch) => series.readSlugs.includes(ch.slug)).length;
+  const hasStarted = series.readSlugs.length > 0 || next?.slug === lastChapterSlug;
   const ctaLabel = allRead
     ? 'Releer desde el inicio'
     : !hasStarted
       ? 'Empezar a leer'
-      : `Continuar (${nextIndex + 1} de ${series.chapters.length})`;
+      : `Continuar ${issueLabel(next.title)}`;
   const ctaIndex = allRead ? 0 : nextIndex;
 
   return (
@@ -202,21 +206,48 @@ function SeriesHeader({
           <Text style={styles.offlineBannerText}>Sin conexión: mostrando datos guardados</Text>
         </View>
       )}
-      <View style={styles.topRow}>
-        <CoverImage uri={series.cover} style={styles.cover} />
-        <View style={styles.metaCol}>
-          <Text style={styles.title}>{series.title}</Text>
-          {meta.map((m) => (
-            <Text key={m.label} style={styles.metaLine} numberOfLines={2}>
-              <Text style={styles.metaLabel}>{m.label}: </Text>
-              {m.value}
+      <View style={styles.hero}>
+        <CoverBackdrop uri={series.cover} />
+        <View style={styles.topRow}>
+          <CoverImage uri={series.cover} style={styles.cover} />
+          <View style={styles.metaCol}>
+            <Text style={styles.title}>{series.title}</Text>
+            {meta.map((m) => (
+              <Text key={m.label} style={styles.metaLine} numberOfLines={2}>
+                <Text style={styles.metaLabel}>{m.label}: </Text>
+                {m.value}
+              </Text>
+            ))}
+            {readCount > 0 && (
+              <Text style={styles.metaLine}>
+                <Text style={styles.metaLabel}>Leídos: </Text>
+                {readCount} de {series.chapters.length}
+              </Text>
+            )}
+            {series.status && (
+              <View style={styles.status}>
+                <Text style={styles.statusText}>{STATUS[series.status.toLowerCase()] ?? series.status}</Text>
+              </View>
+            )}
+          </View>
+        </View>
+
+        {progress && (
+          <View style={styles.heroProgress}>
+            <Text style={styles.heroProgressText}>{pageLabel(progress)}</Text>
+            <ProgressBar progress={progress} color="#fff" trackColor="rgba(255, 255, 255, 0.3)" />
+          </View>
+        )}
+
+        <View style={styles.actionsRow}>
+          <Pressable style={styles.ctaBtn} onPress={() => onPressCta(ctaIndex)}>
+            <Ionicons name="play" size={16} color={c.onPrimary} />
+            <Text style={styles.ctaText} numberOfLines={1}>
+              {ctaLabel}
             </Text>
-          ))}
-          {series.status && (
-            <View style={styles.status}>
-              <Text style={styles.statusText}>{STATUS[series.status.toLowerCase()] ?? series.status}</Text>
-            </View>
-          )}
+          </Pressable>
+          {/* lists live in the account; a comic on this device would be broken elsewhere */}
+          {!isLocal(series.slug) && <BookmarkButton series={series} onOpenModal={onOpenModal} />}
         </View>
       </View>
 
@@ -228,15 +259,6 @@ function SeriesHeader({
           <Text style={styles.synopsisToggle}>{expanded ? 'Ver menos' : 'Ver más'}</Text>
         </Pressable>
       )}
-
-      <View style={styles.actionsRow}>
-        <Pressable style={styles.ctaBtn} onPress={() => onPressCta(ctaIndex)}>
-          <Ionicons name="play" size={16} color={c.onPrimary} />
-          <Text style={styles.ctaText}>{ctaLabel}</Text>
-        </Pressable>
-        {/* lists live in the account; a comic on this device would be broken elsewhere */}
-        {!isLocal(series.slug) && <BookmarkButton series={series} onOpenModal={onOpenModal} />}
-      </View>
 
       {!isLocal(series.slug) && pendingDownloadCount > 0 && (
         <Pressable style={styles.downloadAllBtn} onPress={onDownloadAll} disabled={bulkDownloading}>
@@ -320,6 +342,41 @@ function DownloadButton({ series, chapter, downloaded, onChange }) {
   );
 }
 
+function ChapterRow({ series, chapter, isRead, downloaded, onOpen, onToggleRead, onDownloadChange }) {
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const { data: progress } = useQuery(pageProgressQuery(series.slug, chapter.slug));
+  // Los cómics locales traen en date la cantidad de páginas, que se muestra tal cual.
+  const date = chapter.date && (releaseLabel(chapter.date) || chapter.date);
+  return (
+    <Pressable style={styles.chapterRow} onPress={onOpen}>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.chapterTitle, isRead && styles.read]}>{chapter.title}</Text>
+        {(!!date || progress) && (
+          <Text style={styles.chapterDate}>
+            {date}
+            {!!date && progress && ' · '}
+            {progress && <Text style={styles.chapterPage}>{pageLabel(progress)}</Text>}
+          </Text>
+        )}
+        {progress && (
+          <View style={styles.chapterProgress}>
+            <ProgressBar progress={progress} color={c.primary} trackColor={c.surfaceHigh} />
+          </View>
+        )}
+      </View>
+      <DownloadButton series={series} chapter={chapter} downloaded={downloaded} onChange={onDownloadChange} />
+      <Pressable hitSlop={10} onPress={onToggleRead} style={styles.checkBtn}>
+        <Ionicons
+          name={isRead ? 'checkmark-circle' : 'checkmark-circle-outline'}
+          size={22}
+          color={isRead ? c.primary : c.textMuted}
+        />
+      </Pressable>
+    </Pressable>
+  );
+}
+
 function SeriesSkeleton() {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -369,6 +426,7 @@ export default function SeriesScreen({ route, navigation }) {
   useFocusEffect(
     useCallback(() => {
       loadLastChapterSlug(storage, slug).then(setLastChapterSlug);
+      queryClient.invalidateQueries({ queryKey: ['pageProgress', slug] });
       if (series) setDownloadedSlugs(new Set(getDownloadedChapterSlugs(series.slug)));
     }, [slug, series?.slug])
   );
@@ -471,31 +529,17 @@ export default function SeriesScreen({ route, navigation }) {
             onOpenModal={() => setModalVisible(true)}
           />
         }
-        renderItem={({ item, index }) => {
-          const isRead = readSet.has(item.slug);
-          return (
-            <Pressable style={styles.chapterRow} onPress={() => openChapter(index)}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.chapterTitle, isRead && styles.read]}>{item.title}</Text>
-                {/* Los cómics locales traen acá la cantidad de páginas, que se muestra tal cual. */}
-                {!!item.date && <Text style={styles.chapterDate}>{releaseLabel(item.date) || item.date}</Text>}
-              </View>
-              <DownloadButton
-                series={series}
-                chapter={item}
-                downloaded={downloadedSlugs.has(item.slug)}
-                onChange={(v) => markDownloaded(item.slug, v)}
-              />
-              <Pressable hitSlop={10} onPress={() => toggleRead(item)} style={styles.checkBtn}>
-                <Ionicons
-                  name={isRead ? 'checkmark-circle' : 'checkmark-circle-outline'}
-                  size={22}
-                  color={isRead ? c.primary : c.textMuted}
-                />
-              </Pressable>
-            </Pressable>
-          );
-        }}
+        renderItem={({ item, index }) => (
+          <ChapterRow
+            series={series}
+            chapter={item}
+            isRead={readSet.has(item.slug)}
+            downloaded={downloadedSlugs.has(item.slug)}
+            onOpen={() => openChapter(index)}
+            onToggleRead={() => toggleRead(item)}
+            onDownloadChange={(v) => markDownloaded(item.slug, v)}
+          />
+        )}
       />
       {!isLocal(slug) && (
         <AddToListModal visible={modalVisible} onClose={() => setModalVisible(false)} series={series} />
@@ -528,33 +572,36 @@ const makeStyles = (c) =>
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 16,
-    paddingTop: 12,
+    paddingVertical: 10,
   },
   offlineBannerText: { color: c.textMuted, fontSize: 12 },
-  topRow: { flexDirection: 'row', padding: 16, gap: 14 },
-  cover: { width: 110, height: 165, borderRadius: 8, backgroundColor: c.surfaceHigh },
+  // El fondo es la portada oscurecida: acá el texto es claro en todos los temas.
+  hero: { overflow: 'hidden', backgroundColor: '#222', marginBottom: 14 },
+  topRow: { flexDirection: 'row', padding: 16, gap: 16 },
+  cover: { width: 150, height: 225, borderRadius: 10, backgroundColor: c.surfaceHigh },
   metaCol: { flex: 1, justifyContent: 'center' },
-  title: { color: c.text, fontSize: 18, fontWeight: '700', marginBottom: 6 },
-  metaLine: { color: c.textSecondary, fontSize: 12, marginTop: 2 },
-  metaLabel: { color: c.textMuted },
+  title: { color: '#fff', fontSize: 21, fontWeight: '800', marginBottom: 6 },
+  metaLine: { color: '#e4e4e8', fontSize: 13, marginTop: 3 },
+  metaLabel: { color: '#b4b4bc' },
+  heroProgress: { paddingHorizontal: 16, gap: 6 },
+  heroProgressText: { color: '#e4e4e8', fontSize: 13 },
   status: {
     alignSelf: 'flex-start',
     marginTop: 10,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: c.primary,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
   },
-  statusText: { color: c.primary, fontSize: 12, fontWeight: '700' },
+  statusText: { color: '#fff', fontSize: 12, fontWeight: '700' },
   skeletonLine1: { height: 20, width: '75%', borderRadius: 4 },
   skeletonLine2: { height: 14, width: '55%', borderRadius: 4, marginTop: 10 },
   skeletonLine3: { height: 14, width: '45%', borderRadius: 4, marginTop: 6 },
   skeletonCta: { height: 44, marginHorizontal: 16, marginBottom: 8, borderRadius: 8 },
   skeletonChapter: { height: 15, width: '60%', borderRadius: 4 },
   synopsis: { color: c.textSecondary, fontSize: 13, lineHeight: 18, paddingHorizontal: 16 },
-  synopsisToggle: { color: c.primary, fontSize: 12, paddingHorizontal: 16, marginTop: 4, marginBottom: 4 },
-  actionsRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
+  synopsisToggle: { color: c.primary, fontSize: 12, paddingHorizontal: 16, marginTop: 4, marginBottom: 14 },
+  actionsRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
   ctaBtn: {
     flex: 1,
     flexDirection: 'row',
@@ -562,10 +609,11 @@ const makeStyles = (c) =>
     backgroundColor: c.primary,
     borderRadius: 8,
     paddingVertical: 12,
+    paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ctaText: { color: c.onPrimary, fontWeight: '700' },
+  ctaText: { color: c.onPrimary, fontWeight: '700', flexShrink: 1 },
   addToListBtn: {
     width: 44,
     backgroundColor: c.surface,
@@ -585,6 +633,8 @@ const makeStyles = (c) =>
   chapterTitle: { color: c.text, fontSize: 15 },
   read: { color: c.textMuted },
   chapterDate: { color: c.textMuted, fontSize: 12, marginTop: 2 },
+  chapterPage: { color: c.primary, fontWeight: '600' },
+  chapterProgress: { marginTop: 8 },
   checkBtn: { paddingLeft: 12 },
   downloadProgress: { alignItems: 'center', justifyContent: 'center', minWidth: 40 },
   downloadProgressText: { color: c.primary, fontSize: 11, fontWeight: '700' },
