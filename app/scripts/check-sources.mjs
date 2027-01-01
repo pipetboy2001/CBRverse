@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Prueba de punta a punta de cada fuente (catálogo -> serie -> capítulo), tal como la usa
 // la app. Pensado para correr semanalmente y avisar si un sitio cambió su HTML o se cayó.
-import * as marmota from '../src/scraper.js';
-import * as megabanana from '../src/scraperMegabanana.js';
+import { SOURCES } from '../src/catalogSources.js';
 
 async function checkSource(name, scraper, q) {
   const steps = [];
@@ -27,9 +26,8 @@ async function checkSource(name, scraper, q) {
 }
 
 const results = await Promise.all([
-  checkSource('marmota', marmota),
-  checkSource('megabanana', megabanana),
-  checkSource('megabanana (PDF)', megabanana, 'moon girl'), // sus capítulos son PDF de Google Drive
+  ...Object.entries(SOURCES).map(([name, source]) => checkSource(name, source)),
+  checkSource('megabanana (PDF)', SOURCES.megabanana, 'moon girl'), // sus capítulos son PDF de Google Drive
 ]);
 
 for (const r of results) {

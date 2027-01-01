@@ -128,3 +128,26 @@ export async function getChapterImages(seriesSlug, chapterSlug) {
   const title = text(crumbs[crumbs.length - 1]) || chapterSlug;
   return { title, images };
 }
+
+export const source = {
+  label: 'Marmota',
+  icon: 'book-outline',
+  prefix: '',
+  blocksDatacenters: true,
+  filters: [
+    { key: '', label: 'Todos' },
+    { key: 'genre[]=marvel-comics', label: 'Marvel' },
+    { key: 'genre[]=dc-comics', label: 'DC' },
+    { key: 'genre[]=image-comics', label: 'Image' },
+    { key: 'genre[]=dark-horse', label: 'Dark Horse' },
+    { key: 'genre[]=indies', label: 'Indies' },
+    { key: 'status[]=on-going', label: 'En emisión' },
+  ],
+  orders: [
+    { key: 'latest', label: 'Recientes', showsLatest: true },
+    { key: 'new-manga', label: 'Series nuevas' },
+  ],
+  searchCatalog,
+  getSeries,
+  getChapterImages,
+};
