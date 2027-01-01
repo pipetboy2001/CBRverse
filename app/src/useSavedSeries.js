@@ -7,15 +7,13 @@ import { getSavedSeries } from './api';
 import { isLocal } from './localComics';
 import { countNew, loadKnown, startFollowing } from './follow';
 import { loadLastChapterSlug, loadProgress } from './readingProgress';
-import { resumeIndex, seriesQuery, useLibraryQuery, useLocalComicsQuery } from './queries';
+import { freshFor, resumeIndex, seriesQuery, useLibraryQuery, useLocalComicsQuery } from './queries';
 import { useAuth, storage } from './AuthContext';
 
 const CHECK_EVERY = 60 * 60 * 1000; // cada serie se vuelve a consultar como mucho una vez por hora
 const MAX_CONTINUE = 15;
 
-const freshSeriesQuery = (slug, token) => ({ ...seriesQuery(slug, token), staleTime: CHECK_EVERY });
-
-// Sin conexión no se sabe qué está leído, así que no se marca nada.
+const freshSeriesQuery = (slug, token) => ({ ...seriesQuery(slug, token), staleTime: freshFor(CHECK_EVERY) });
 const knownQuery = (slug, series) => ({
   queryKey: ['known', slug],
   queryFn: () => loadKnown(storage, slug, series.chapters),
@@ -34,7 +32,8 @@ export const pageProgressQuery = (slug, chapterSlug) => ({
   enabled: !!chapterSlug,
 });
 
-const newCount = (series, known) => (series && !series.offline && known ? countNew(series, known) : 0);
+// Si no se sabe qué está leído, no se marca nada.
+const newCount = (series, known) => (series && !series.readsUnknown && known ? countNew(series, known) : 0);
 
 export function useNewCount(slug) {
   const { token } = useAuth();

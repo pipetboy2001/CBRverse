@@ -4,7 +4,7 @@ import { View, Text, FlatList, Pressable, StyleSheet, ActivityIndicator, Alert }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { resumeIndex, seriesQuery, useLibraryQuery, useLocalComicsQuery, useRemoveFromHistoryMutation } from '../queries';
+import { freshFor, resumeIndex, seriesQuery, useLibraryQuery, useLocalComicsQuery, useRemoveFromHistoryMutation } from '../queries';
 import { issueLabel } from '../issueLabels';
 import { lastChapterQuery } from '../useSavedSeries';
 import { useAuth } from '../AuthContext';
@@ -20,7 +20,7 @@ function HistoryRow({ item, navigation }) {
   const removeMutation = useRemoveFromHistoryMutation(token);
   // The history only counts read issues; the series itself says how many there are and which one is next.
   // Reading an issue invalidates its series, so a long staleTime just avoids refetching every row on each visit.
-  const { data: series, refetch } = useQuery({ ...seriesQuery(item.slug, token), staleTime: 30 * 60 * 1000 });
+  const { data: series, refetch } = useQuery({ ...seriesQuery(item.slug, token), staleTime: freshFor(30 * 60 * 1000) });
   const { data: lastChapter } = useQuery(lastChapterQuery(item.slug));
   const next = series ? resumeIndex(series, lastChapter) : null;
   const done = next === -1;
@@ -71,7 +71,7 @@ function HistoryRow({ item, navigation }) {
           {item.title}
         </Text>
         <Text style={styles.meta}>
-          {series
+          {series && !series.readsUnknown
             ? `${series.chapters.filter((ch) => series.readSlugs.includes(ch.slug)).length} de ${series.chapters.length} leídos`
             : `${count} ${count === 1 ? 'número leído' : 'números leídos'}`}
         </Text>

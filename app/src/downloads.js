@@ -66,8 +66,8 @@ export function getDownloadedChapter(seriesSlug, chapterSlug) {
   return { title: entry.title, images: entry.pages.map((p) => new File(dir, p).uri) };
 }
 
-// seriesMeta: lo que devuelve getSeries sin readSlugs (title, cover, chapters, etc).
-export async function downloadChapter(seriesSlug, seriesMeta, chapter, images, onProgress) {
+// seriesMeta: los datos de la serie que se guardan (title, cover, chapters, etc).
+export async function downloadChapter(seriesSlug, meta, chapter, images, onProgress) {
   const dir = chapterDir(seriesSlug, chapter.slug);
   dir.create({ intermediates: true, overwrite: true });
   try {
@@ -78,7 +78,6 @@ export async function downloadChapter(seriesSlug, seriesMeta, chapter, images, o
       pages.push(name);
       onProgress?.(i + 1, images.length);
     }
-    const { readSlugs, ...meta } = seriesMeta;
     const cachedCover = await cacheCover(seriesSlug, meta.cover);
     const index = load(); // sin esperas hasta save(): si en el medio se borra otra descarga, no reaparece
     const prev = index[seriesSlug] ?? { downloaded: {} };

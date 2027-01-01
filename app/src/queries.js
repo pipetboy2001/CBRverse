@@ -41,6 +41,9 @@ export function useCatalogQuery(q, page, filter, source, order) {
   });
 }
 
+// staleTime de una serie: si no se supo qué está leído, se vuelve a pedir en la próxima visita.
+export const freshFor = (ms) => (query) => (query.state.data?.readsUnknown ? 0 : ms);
+
 export const seriesQuery = (slug, token) => ({
   queryKey: ['series', slug, token || null],
   queryFn: () => api.getSeries(slug, token),

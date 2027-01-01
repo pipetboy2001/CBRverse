@@ -51,19 +51,20 @@ export function getCatalog(q, page, filter, source, order) {
   return SOURCES[source].searchCatalog({ q, page, filter, order });
 }
 
+// readsUnknown: no se pudo saber qué está leído (falló el backend o no hay internet); readSlugs va vacío.
 export async function getSeries(slug, token) {
   if (isLocal(slug)) return getLocalSeries(slug);
   try {
     const [series, status] = await Promise.all([
       sourceOf(slug).getSeries(slug),
-      get(`/api/read-status/${encodeURIComponent(slug)}`, token),
+      get(`/api/read-status/${encodeURIComponent(slug)}`, token).catch(() => null),
     ]);
-    return { ...series, readSlugs: status.readSlugs };
+    return { ...series, readSlugs: status?.readSlugs ?? [], readsUnknown: !status };
   } catch (err) {
     // Sin internet (u otra falla): si hay capítulos descargados, se abre con esos datos.
     const cached = getCachedSeries(slug);
     if (!cached) throw err;
-    return { ...cached, readSlugs: [], offline: true };
+    return { ...cached, readSlugs: [], readsUnknown: true, offline: true };
   }
 }
 
@@ -74,9 +75,9 @@ export function getChapter(seriesSlug, chapterSlug) {
   return sourceOf(seriesSlug).getChapterImages(seriesSlug, chapterSlug);
 }
 
-// series: lo que devuelve getSeries (con readSlugs, que acá no hace falta). chapter: { slug, title }.
+// series: lo que devuelve getSeries; el estado del momento (leídos, sin conexión) no se guarda. chapter: { slug, title }.
 export async function downloadChapter(series, chapter, onProgress) {
-  const { readSlugs, ...meta } = series;
+  const { readSlugs, readsUnknown, offline, ...meta } = series;
   // Las imágenes para descargar siempre vienen de la fuente, nunca de una descarga previa.
   const { images } = await sourceOf(series.slug).getChapterImages(series.slug, chapter.slug);
   return saveDownloadedChapter(series.slug, meta, chapter, images, onProgress);
