@@ -17,14 +17,19 @@ export function NewBadge({ count, style }) {
   );
 }
 
-export function ProgressBar({ progress, color, trackColor }) {
+// value: de 0 a 1.
+export function ProgressBar({ value, color, trackColor }) {
   const s = useThemedStyles(makeStyles);
-  if (!progress?.total) return null;
   return (
     <View style={[s.track, { backgroundColor: trackColor }]}>
-      <View style={[s.fill, { width: `${((progress.page + 1) / progress.total) * 100}%`, backgroundColor: color }]} />
+      <View style={[s.fill, { width: `${value * 100}%`, backgroundColor: color }]} />
     </View>
   );
+}
+
+// Avance de lectura de un número. Lo guardado por versiones anteriores no tiene total, y no lleva barra.
+export function ReadingBar({ progress, ...colors }) {
+  return progress?.total ? <ProgressBar value={(progress.page + 1) / progress.total} {...colors} /> : null;
 }
 
 export const pageLabel = ({ page, total }) => `Página ${page + 1}${total ? ` de ${total}` : ''}`;
@@ -63,7 +68,7 @@ function Hero({ item, ...press }) {
               {issue}
             </Text>
             {item.progress && <Text style={s.heroText}>{pageLabel(item.progress)}</Text>}
-            <ProgressBar progress={item.progress} color="#fff" trackColor="rgba(255, 255, 255, 0.3)" />
+            <ReadingBar progress={item.progress} color="#fff" trackColor="rgba(255, 255, 255, 0.3)" />
             <View style={s.heroBtn}>
               <Ionicons name="play" size={14} color={c.onPrimary} />
               <Text style={s.heroBtnText}>{item.progress ? 'Continuar' : 'Leer'}</Text>
@@ -126,7 +131,7 @@ export default function ContinueReading({ navigation }) {
                 ) : (
                   <ActivityIndicator size="small" color={c.textMuted} style={s.loading} />
                 )}
-                <ProgressBar progress={item.progress} color={c.primary} trackColor={c.surfaceHigh} />
+                <ReadingBar progress={item.progress} color={c.primary} trackColor={c.surfaceHigh} />
                 <NewBadge count={item.newCount} />
               </View>
             </Pressable>
