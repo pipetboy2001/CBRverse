@@ -2,7 +2,7 @@ import { Alert, Linking, View } from 'react-native';
 import { PRIVACY_URL, TERMS_URL } from '../api';
 import { SettingsPage, RowGroup } from '../settingsUi';
 import { useAuth } from '../AuthContext';
-import { useAccountQuery, useDownloadsQuery } from '../queries';
+import { useAccountQuery, useDownloadItems, useDownloadsQuery } from '../queries';
 import { READER_MODES, READER_ORIENTATIONS, useReaderPrefs } from '../readerPrefs';
 import { SCHEMES, THEME_MODES, useTheme } from '../theme';
 import { SOURCES, useSources } from '../sources';
@@ -20,9 +20,14 @@ export default function SettingsScreen({ navigation }) {
     : 'Elige tus fuentes';
   const { data: downloads = [] } = useDownloadsQuery();
   const downloadsCount = downloads.reduce((sum, s) => sum + s.chapters.length, 0);
-  const downloadsDetail = downloadsCount
-    ? `${downloadsCount} ${downloadsCount === 1 ? 'capítulo descargado' : 'capítulos descargados'}`
-    : 'Nada descargado';
+  const inProgress = useDownloadItems().filter((i) => i.status !== 'failed').length;
+  const downloadsDetail =
+    [
+      inProgress && `${inProgress} en curso`,
+      downloadsCount && `${downloadsCount} ${downloadsCount === 1 ? 'capítulo descargado' : 'capítulos descargados'}`,
+    ]
+      .filter(Boolean)
+      .join(' · ') || 'Nada descargado';
   const { refresh: refreshCovers } = useCoverCache();
   const onRefreshCovers = () => {
     refreshCovers();

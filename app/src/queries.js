@@ -1,10 +1,13 @@
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import ComicFormats from '../modules/comic-formats';
 import * as api from './api';
 import { LOCAL_SUPPORTED, deleteLocalSeries, isLocal, listLocal } from './localComics';
-import { listDownloads, deleteDownloadedSeries } from './downloads';
+import { getDownloadedChapterSlugs, listDownloads, deleteDownloadedSeries } from './downloads';
+import { createDownloadQueue } from './downloadQueue';
+import { successFeedback } from './haptics';
+import { queryClient } from './queryClient';
 
 // Último release publicado: se pide al abrir la app y al volver a ella. Solo en Android, donde se instala
 // el APK del release. staleTime: GitHub limita las consultas sin cuenta a 60 por hora por IP.
@@ -130,14 +133,27 @@ export function useRemoveFromHistoryMutation(token) {
   });
 }
 
-// El estado de "descargado" vive en el dispositivo (downloads.js), no en la cache de queries;
-// el llamador se encarga de refrescar su propio estado en onSuccess.
-export function useDownloadChapterMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ series, chapter, onProgress }) => api.downloadChapter(series, chapter, onProgress),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['downloads'] }),
+export const downloadQueue = createDownloadQueue(api.downloadChapter, () => {
+  queryClient.invalidateQueries({ queryKey: ['downloads'] });
+  if (!downloadQueue.getItems().some((i) => i.status !== 'failed')) successFeedback(); // una vez, no por capítulo
+});
+
+export const useDownloadItems = () => useSyncExternalStore(downloadQueue.subscribe, downloadQueue.getItems);
+
+// El capítulo en la cola, o undefined. Solo vuelve a dibujar cuando cambia ese capítulo.
+export const useDownloadItem = (seriesSlug, chapterSlug) =>
+  useSyncExternalStore(downloadQueue.subscribe, () => downloadQueue.find(seriesSlug, chapterSlug));
+
+const NONE = new Set();
+const toSet = (slugs) => new Set(slugs);
+
+export function useDownloadedSlugs(seriesSlug) {
+  const { data = NONE } = useQuery({
+    queryKey: ['downloads', seriesSlug],
+    queryFn: () => getDownloadedChapterSlugs(seriesSlug),
+    select: toSet,
   });
+  return data;
 }
 
 // Para la pantalla de Ajustes > Descargas.
