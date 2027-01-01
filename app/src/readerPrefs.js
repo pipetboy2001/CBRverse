@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
+import ComicFormats from '../modules/comic-formats';
 import { storage } from './AuthContext';
 
 // Reading preferences shared by the reader and the settings tab (stored with AuthContext's storage).
@@ -9,6 +10,10 @@ export const READER_ORIENTATION_KEY = 'reader_orientation';
 export const READER_MODES = {
   vertical: { label: 'Cascada', icon: 'reorder-four', hint: 'Desliza hacia abajo para leer de corrido.' },
   paged: { label: 'Libro', icon: 'book', hint: 'Desliza a los lados para pasar de página.' },
+  // Las viñetas las encuentra el módulo nativo.
+  ...(ComicFormats && {
+    guided: { label: 'Viñetas', icon: 'scan', hint: 'Toca a los lados o desliza para ir de viñeta en viñeta.' },
+  }),
 };
 
 export const READER_ORIENTATIONS = {

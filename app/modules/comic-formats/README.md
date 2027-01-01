@@ -2,6 +2,7 @@
 
 Módulo nativo (solo Android) que extrae las páginas de RAR, ZIP con contraseña y PDF al importar.
 La contraseña no se guarda; las páginas quedan sin cifrar en el almacenamiento privado de la app.
+También encuentra las viñetas de una página para el modo Viñetas del lector, en el mismo teléfono.
 No funciona en Expo Go: hace falta un APK.
 
 ## Licencias de terceros

@@ -2,9 +2,15 @@ package expo.modules.comicformats
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import com.facebook.common.memory.PooledByteBufferInputStream
+import com.facebook.common.references.CloseableReference
+import com.facebook.datasource.DataSources
+import com.facebook.drawee.backends.pipeline.Fresco
+import com.facebook.imagepipeline.request.ImageRequest
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -26,6 +32,7 @@ import java.io.RandomAccessFile
 private val IMAGE = Regex("\\.(jpe?g|png|webp|gif|bmp)$", RegexOption.IGNORE_CASE)
 private const val MAX_PAGE_BYTES = 150L * 1024 * 1024
 private const val PDF_WIDTH = 1600
+private const val DETECTION_SIZE = 800
 
 // code: "password" (falta o es incorrecta) | "empty" | "damaged"
 private class ComicFailure(code: String, cause: Throwable? = null) : CodedException(code, code, cause)
@@ -48,6 +55,44 @@ class ComicFormatsModule : Module() {
         copy?.delete()
       }
     }
+
+    // Viñetas de una página en orden de lectura, cada una como [x0, y0, x1, y1] de 0 a 1.
+    AsyncFunction("detectPanels") { source: String ->
+      val bitmap = loadSmall(source)
+      val pixels = IntArray(bitmap.width * bitmap.height)
+      bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+      val detector = PanelDetector(pixels, bitmap.width, bitmap.height)
+      bitmap.recycle()
+      detector.detect()
+    }
+  }
+
+  // Por Fresco, que ya tiene en caché las páginas que se están mostrando: no se bajan dos veces.
+  private fun loadSmall(source: String): Bitmap {
+    val request = ImageRequest.fromUri(source) ?: throw ComicFailure("damaged")
+    val data = Fresco.getImagePipeline().fetchEncodedImage(request, null)
+    val bytes = try {
+      val buffer = DataSources.waitForFinalResult(data) ?: throw ComicFailure("damaged")
+      try {
+        PooledByteBufferInputStream(buffer.get()).use { it.readBytes() }
+      } finally {
+        CloseableReference.closeSafely(buffer)
+      }
+    } finally {
+      data.close()
+    }
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    val longest = maxOf(options.outWidth, options.outHeight)
+    options.inJustDecodeBounds = false
+    options.inSampleSize = 1
+    while (longest / (options.inSampleSize * 2) >= DETECTION_SIZE) options.inSampleSize *= 2
+    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: throw ComicFailure("damaged")
+    val scale = DETECTION_SIZE.toFloat() / maxOf(decoded.width, decoded.height)
+    if (scale >= 1) return decoded
+    val width = (decoded.width * scale).toInt().coerceAtLeast(1)
+    val height = (decoded.height * scale).toInt().coerceAtLeast(1)
+    return Bitmap.createScaledBitmap(decoded, width, height, true).also { decoded.recycle() }
   }
 
   private fun copyToCache(context: Context, uri: Uri): File {
