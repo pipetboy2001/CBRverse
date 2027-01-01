@@ -28,7 +28,7 @@ export const lastChapterQuery = (slug) => ({
   queryFn: () => loadLastChapterSlug(storage, slug),
 });
 
-const pageProgressQuery = (slug, chapterSlug) => ({
+export const pageProgressQuery = (slug, chapterSlug) => ({
   queryKey: ['pageProgress', slug, chapterSlug],
   queryFn: () => loadProgress(storage, slug, chapterSlug),
   enabled: !!chapterSlug,
