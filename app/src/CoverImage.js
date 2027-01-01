@@ -1,11 +1,21 @@
 import { useEffect, useRef } from 'react';
-import { Animated } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
 import { useCoverCache } from './coverCache';
 
 // file:// (descargas, cómics locales) no necesita bust: ya es un archivo propio, no cacheado por red.
 function bust(uri, version) {
   if (!uri?.startsWith('http')) return uri;
   return `${uri}${uri.includes('?') ? '&' : '?'}cb=${version}`;
+}
+
+// Fondo de una cabecera: la portada difuminada y oscurecida, así que encima va texto claro en todos los temas.
+export function CoverBackdrop({ uri }) {
+  return (
+    <>
+      <CoverImage uri={uri} style={StyleSheet.absoluteFill} blurRadius={12} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0, 0, 0, 0.65)' }]} />
+    </>
+  );
 }
 
 export default function CoverImage({ uri, style, resizeMode, blurRadius }) {

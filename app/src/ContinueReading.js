@@ -1,6 +1,6 @@
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import CoverImage from './CoverImage';
+import CoverImage, { CoverBackdrop } from './CoverImage';
 import { issueLabel } from './issueLabels';
 import { useContinueReading } from './useSavedSeries';
 import { useTheme, useThemedStyles } from './theme';
@@ -17,7 +17,7 @@ export function NewBadge({ count, style }) {
   );
 }
 
-function ProgressBar({ progress, color, trackColor }) {
+export function ProgressBar({ progress, color, trackColor }) {
   const s = useThemedStyles(makeStyles);
   if (!progress?.total) return null;
   return (
@@ -27,7 +27,7 @@ function ProgressBar({ progress, color, trackColor }) {
   );
 }
 
-const pageLabel = ({ page, total }) => `Página ${page + 1}${total ? ` de ${total}` : ''}`;
+export const pageLabel = ({ page, total }) => `Página ${page + 1}${total ? ` de ${total}` : ''}`;
 const issueOf = (item) => item.series && issueLabel(item.series.chapters[item.index].title);
 
 const pressProps = (item, resume, openSeries) => {
@@ -43,15 +43,14 @@ const pressProps = (item, resume, openSeries) => {
   };
 };
 
-// Lo último que se leyó, en grande. El fondo es su portada oscurecida, así que el texto es claro en todos los temas.
+// Lo último que se leyó, en grande.
 function Hero({ item, ...press }) {
   const { colors: c } = useTheme();
   const s = useThemedStyles(makeStyles);
   const issue = issueOf(item);
   return (
     <Pressable style={s.hero} {...press}>
-      <CoverImage uri={item.cover} style={StyleSheet.absoluteFill} blurRadius={12} />
-      <View style={[StyleSheet.absoluteFill, s.heroShade]} />
+      <CoverBackdrop uri={item.cover} />
       <CoverImage uri={item.cover} style={s.heroCover} />
       <View style={s.heroInfo}>
         <NewBadge count={item.newCount} />
@@ -142,7 +141,6 @@ const makeStyles = (c) =>
   StyleSheet.create({
     heading: { color: c.text, fontSize: 15, fontWeight: '700', marginHorizontal: 12, marginTop: 12, marginBottom: 8 },
     hero: { flexDirection: 'row', gap: 14, marginHorizontal: 12, padding: 14, borderRadius: 16, overflow: 'hidden', backgroundColor: '#222' },
-    heroShade: { backgroundColor: 'rgba(0, 0, 0, 0.65)' },
     heroCover: { width: 116, height: 174, borderRadius: 8, backgroundColor: '#333' },
     heroInfo: { flex: 1, justifyContent: 'center', gap: 6 },
     heroTitle: { color: '#fff', fontSize: 20, fontWeight: '800' },
