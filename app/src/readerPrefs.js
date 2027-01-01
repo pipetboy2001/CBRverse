@@ -34,6 +34,60 @@ export const READER_ORIENTATIONS = {
   landscape: { label: 'Horizontal', icon: 'phone-landscape-outline' },
 };
 
+// Ajustes del modo Viñetas. Con estos se dibujan los controles del lector y los de Ajustes.
+export const PANEL_PREFS = {
+  shade: {
+    key: 'reader_panel_shade',
+    title: 'Oscurecer alrededor',
+    initial: 'medium',
+    options: {
+      none: { label: 'Nada', opacity: 0 },
+      soft: { label: 'Poco', opacity: 0.35 },
+      medium: { label: 'Medio', opacity: 0.65 },
+      full: { label: 'Todo', opacity: 1 },
+    },
+  },
+  speed: {
+    key: 'reader_panel_speed',
+    title: 'Movimiento entre viñetas',
+    initial: 'normal',
+    options: {
+      slow: { label: 'Lento', ms: 600 },
+      normal: { label: 'Normal', ms: 300 },
+      fast: { label: 'Rápido', ms: 150 },
+      none: { label: 'Ninguno', ms: 0 },
+    },
+  },
+  start: {
+    key: 'reader_panel_start',
+    title: 'Al llegar a una página',
+    initial: 'panel',
+    options: {
+      panel: { label: 'Primera viñeta' },
+      page: { label: 'Página entera' },
+    },
+  },
+};
+
+const PANEL_ENTRIES = Object.entries(PANEL_PREFS);
+
+// Devuelve [{ shade, speed, start }, save(nombre, valor)].
+export function usePanelPrefs() {
+  const [prefs, setPrefs] = useState(() => Object.fromEntries(PANEL_ENTRIES.map(([name, p]) => [name, p.initial])));
+  useFocusEffect(
+    useCallback(() => {
+      PANEL_ENTRIES.forEach(([name, { key, options }]) =>
+        storage.getItemAsync(key).then((v) => options[v] && setPrefs((prev) => ({ ...prev, [name]: v })))
+      );
+    }, [])
+  );
+  const save = (name, v) => {
+    setPrefs((prev) => ({ ...prev, [name]: v }));
+    storage.setItemAsync(PANEL_PREFS[name].key, v);
+  };
+  return [prefs, save];
+}
+
 export function useReaderPrefs() {
   const [mode, setMode] = useState('vertical');
   const [orientation, setOrientation] = useState('portrait');
