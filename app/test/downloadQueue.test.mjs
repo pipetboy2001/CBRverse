@@ -7,7 +7,7 @@ const chapters = (n) => Array.from({ length: n }, (_, i) => ({ slug: `n${i + 1}`
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 // Downloads advance only when the test says so.
-function setup() {
+function setup(keep = () => {}) {
   const started = [];
   const saved = [];
   const queue = createDownloadQueue(
@@ -26,7 +26,8 @@ function setup() {
           fail: () => reject(new Error('offline')),
         })
       ),
-    () => saved.push(started.at(-1).slug)
+    () => saved.push(started.at(-1).slug),
+    keep
   );
   const state = () => queue.getItems().map((i) => `${i.chapter.slug}:${i.status}`);
   return { queue, started, saved, state };
@@ -90,6 +91,38 @@ test('a chapter cancelled and asked again starts over after the old download sto
   await tick();
   assert.strictEqual(started.length, 2);
   assert.deepStrictEqual(state(), ['n1:downloading']);
+});
+
+test('what is left survives closing the app, including what failed', async () => {
+  let kept;
+  let writes = 0;
+  const first = setup((pending) => {
+    kept = JSON.parse(JSON.stringify(pending));
+    writes++;
+  });
+  first.queue.add(series, chapters(4));
+  first.started[0].finish();
+  await tick();
+  first.started[1].fail();
+  await tick();
+  first.queue.cancel('flash/n4');
+  const before = writes;
+  first.started[2].page(3, 20);
+  assert.strictEqual(writes, before); // not on every page
+
+  const second = setup();
+  second.queue.restore(kept);
+  assert.deepStrictEqual(second.state(), ['n2:downloading', 'n3:queued']);
+});
+
+test('the queue goes on when it cannot be written down', async () => {
+  const { queue, started, state } = setup(() => {
+    throw new Error('disk full');
+  });
+  queue.add(series, chapters(2));
+  started[0].finish();
+  await tick();
+  assert.deepStrictEqual(state(), ['n2:downloading']);
 });
 
 test('cancelling a series leaves the others', () => {
