@@ -201,10 +201,12 @@ function SeriesHeader({
 
   return (
     <View>
-      {series.offline && (
+      {series.readsUnknown && (
         <View style={styles.offlineBanner}>
           <Ionicons name="cloud-offline-outline" size={14} color={c.textMuted} />
-          <Text style={styles.offlineBannerText}>Sin conexión: mostrando datos guardados</Text>
+          <Text style={styles.offlineBannerText}>
+            {series.offline ? 'Sin conexión: mostrando datos guardados' : 'No se pudo cargar qué números ya leíste'}
+          </Text>
         </View>
       )}
       <View style={styles.hero}>
