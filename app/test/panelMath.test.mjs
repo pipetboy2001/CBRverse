@@ -12,28 +12,35 @@ test('small panels are shown one by one, in the order given', () => {
     [0, 0.5, 0.5, 1],
     [0.5, 0.5, 1, 1],
   ];
-  assert.deepStrictEqual(readingSteps(grid, 1.5, false), grid);
+  assert.deepStrictEqual(readingSteps(grid, 1.5), grid);
 });
 
 test('a page without panels, or a cover, is a single step', () => {
-  assert.deepStrictEqual(readingSteps([], 1.5, false), [WHOLE_PAGE]);
-  assert.deepStrictEqual(readingSteps([[0, 0, 1, 0.5], [0, 0.5, 1, 1]], 1.5, true), [WHOLE_PAGE]);
+  assert.deepStrictEqual(readingSteps([], 1.5), [WHOLE_PAGE]);
+  assert.deepStrictEqual(readingSteps([[0, 0, 1, 0.5], [0, 0.5, 1, 1]], 1.5, { isCover: true }), [WHOLE_PAGE]);
+});
+
+test('the whole page can go before the first panel, but never twice', () => {
+  const halves = [[0, 0, 1, 0.4], [0, 0.4, 1, 0.8]];
+  assert.deepStrictEqual(readingSteps(halves, 1.5, { pageFirst: true }), [WHOLE_PAGE, ...halves]);
+  assert.deepStrictEqual(readingSteps([], 1.5, { pageFirst: true }), [WHOLE_PAGE]);
+  assert.deepStrictEqual(readingSteps([WHOLE_PAGE], 1.5, { pageFirst: true }), readingSteps([WHOLE_PAGE], 1.5));
 });
 
 test('a big zone is shown whole and then in overlapping parts that cover it', () => {
-  const [whole, ...parts] = readingSteps([WHOLE_PAGE], 1.5, false);
+  const [whole, ...parts] = readingSteps([WHOLE_PAGE], 1.5);
   assert.deepStrictEqual(whole, WHOLE_PAGE);
   assert.strictEqual(parts.length, 4);
   const [a, b, c, d] = parts;
   assert.ok(a[2] > b[0] && a[3] > c[1]);
   assert.deepStrictEqual([a[0], a[1], d[2], d[3]], WHOLE_PAGE);
   // A double page joined in one image: left page, then right page.
-  assert.strictEqual(readingSteps([WHOLE_PAGE], 0.77, false).length, 3);
+  assert.strictEqual(readingSteps([WHOLE_PAGE], 0.77).length, 3);
 });
 
 test('in manga the parts of a zone go from right to left, still from top to bottom', () => {
-  const [, a, b, c, d] = readingSteps([WHOLE_PAGE], 1.5, false);
-  assert.deepStrictEqual(readingSteps([WHOLE_PAGE], 1.5, false, true), [WHOLE_PAGE, b, a, d, c]);
+  const [, a, b, c, d] = readingSteps([WHOLE_PAGE], 1.5);
+  assert.deepStrictEqual(readingSteps([WHOLE_PAGE], 1.5, { rtl: true }), [WHOLE_PAGE, b, a, d, c]);
 });
 
 test('the focus centers the panel and fits it in the view with some margin', () => {

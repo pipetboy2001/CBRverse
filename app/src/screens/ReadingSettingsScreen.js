@@ -1,9 +1,17 @@
 import { View } from 'react-native';
 import { SettingsPage, SectionLabel, Segment, Hint } from '../settingsUi';
-import { MANGA_SIDES, READER_MODES, READER_ORIENTATIONS, useReaderPrefs } from '../readerPrefs';
+import {
+  MANGA_SIDES,
+  PANEL_PREFS,
+  READER_MODES,
+  READER_ORIENTATIONS,
+  usePanelPrefs,
+  useReaderPrefs,
+} from '../readerPrefs';
 
 export default function ReadingSettingsScreen() {
   const { mode, orientation, mangaSide, saveMode, saveOrientation, saveMangaSide } = useReaderPrefs();
+  const [panelPrefs, savePanelPref] = usePanelPrefs();
   return (
     <SettingsPage>
       <SectionLabel>Modo de lectura</SectionLabel>
@@ -18,6 +26,16 @@ export default function ReadingSettingsScreen() {
         {MANGA_SIDES[mangaSide].hint} Para leer una serie como manga, ábrela y elígelo en los ajustes del lector: se
         recuerda en cada serie.
       </Hint>
+      {READER_MODES.guided && (
+        <View style={{ marginTop: 16 }}>
+          {Object.entries(PANEL_PREFS).map(([name, { title, options }]) => (
+            <View key={name}>
+              <SectionLabel>Viñetas: {title.toLowerCase()}</SectionLabel>
+              <Segment options={options} value={panelPrefs[name]} onChange={(v) => savePanelPref(name, v)} />
+            </View>
+          ))}
+        </View>
+      )}
     </SettingsPage>
   );
 }

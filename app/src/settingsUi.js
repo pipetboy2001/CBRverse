@@ -67,7 +67,7 @@ export function RowGroup({ rows }) {
   );
 }
 
-// Segmented control over an { key: { label, icon } } map.
+// Segmented control over an { key: { label, icon? } } map.
 export function Segment({ options, value, onChange }) {
   const s = useThemedStyles(makeStyles);
   return (
@@ -82,7 +82,7 @@ export function Segment({ options, value, onChange }) {
             accessibilityRole="radio"
             accessibilityState={{ checked: active }}
           >
-            <Ionicons name={o.icon} size={18} color={active ? s.activeText.color : s.inactiveText.color} />
+            {o.icon && <Ionicons name={o.icon} size={18} color={active ? s.activeText.color : s.inactiveText.color} />}
             <Text style={active ? s.activeText : s.inactiveText}>{o.label}</Text>
           </Pressable>
         );
