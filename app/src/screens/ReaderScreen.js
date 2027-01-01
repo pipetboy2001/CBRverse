@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, FlatList, Image, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, FlatList, Image, Pressable, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +18,8 @@ import { loadDirection, loadPage, saveDirection, savePage, saveLastChapterSlug }
 import { successFeedback } from '../haptics';
 import { useTheme } from '../theme';
 import {
+  MANGA_SIDE_KEY,
+  MANGA_SIDES,
   READER_DIRECTIONS as DIRECTIONS,
   READER_MODE_KEY as MODE_KEY,
   READER_MODES as MODES,
@@ -56,6 +58,7 @@ export default function ReaderScreen({ route, navigation }) {
   const [size, setSize] = useState(null);
   const [mode, setMode] = useState('vertical');
   const [direction, setDirection] = useState('comic');
+  const [mangaSide, setMangaSide] = useState('left');
   const [landscape, setLandscape] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -87,7 +90,9 @@ export default function ReaderScreen({ route, navigation }) {
     items.push({ type: 'end', ci });
   }
   const guided = mode === 'guided';
-  const rtl = direction === 'manga' && mode !== 'vertical'; // la cascada se lee igual en los dos sentidos
+  const manga = direction === 'manga'; // en qué orden van las viñetas
+  // Hacia dónde están las páginas siguientes, y con eso los toques, el deslizar y la barra. La cascada va hacia abajo.
+  const rtl = manga && mangaSide === 'left' && mode !== 'vertical';
   const goToItem = (item, step = 0) => {
     setWholePage(false);
     setSpot({ item, step });
@@ -96,7 +101,7 @@ export default function ReaderScreen({ route, navigation }) {
   const nearby = guided
     ? [0, 1, 2, -1].map((d) => spot.item + d).filter((i) => items[i]?.type === 'page')
     : [];
-  const detected = useQueries({ queries: nearby.map((i) => panelsQuery(items[i].uri, rtl)) });
+  const detected = useQueries({ queries: nearby.map((i) => panelsQuery(items[i].uri, manga)) });
   const pageCount = (ci) => results[ci - index]?.data?.images.length ?? 0;
   const lastLoaded = index + loadedCount - 1;
   const canLoadMore = lastLoaded < chapters.length - 1 && !!results[loadedCount - 1]?.data;
@@ -127,11 +132,13 @@ export default function ReaderScreen({ route, navigation }) {
     Promise.all([
       loadPage(storage, seriesSlug, chapters[index].slug, firstCount),
       loadDirection(storage, seriesSlug),
-    ]).then(([page, savedDirection]) => {
+      storage.getItemAsync(MANGA_SIDE_KEY).catch(() => null),
+    ]).then(([page, savedDirection, savedSide]) => {
       if (cancelled) return;
       restoreItem.current = page; // el capítulo inicial empieza en el elemento 0
       reported.current = {};
       setDirection(savedDirection);
+      if (MANGA_SIDES[savedSide]) setMangaSide(savedSide);
       setCurrent({ ci: index, page });
       goToItem(page);
       setResumedIndex(index);
@@ -204,6 +211,13 @@ export default function ReaderScreen({ route, navigation }) {
     keepPage();
     setDirection(d);
     saveDirection(storage, seriesSlug, d);
+  };
+
+  const changeMangaSide = (side) => {
+    if (side === mangaSide) return;
+    keepPage();
+    setMangaSide(side);
+    storage.setItemAsync(MANGA_SIDE_KEY, side);
   };
 
   const toggleRotation = () => {
@@ -340,7 +354,7 @@ export default function ReaderScreen({ route, navigation }) {
   const stepsOf = (i) => {
     const panels = detected[nearby.indexOf(i)]?.data;
     const ratio = ratios[items[i].uri];
-    return panels && ratio ? readingSteps(panels, ratio, items[i].page === 0, rtl) : [WHOLE_PAGE];
+    return panels && ratio ? readingSteps(panels, ratio, items[i].page === 0, manga) : [WHOLE_PAGE];
   };
 
   // Las páginas vecinas ya esperan en el paso al que se llega: la primera viñeta al avanzar, la última al volver.
@@ -521,7 +535,7 @@ export default function ReaderScreen({ route, navigation }) {
 
           <View style={[styles.bottomBar, barInsets, { paddingBottom: insets.bottom + 8 }]}>
             {settingsOpen && (
-              <View style={styles.settings}>
+              <ScrollView style={[styles.settings, { maxHeight: pageH * 0.45 }]} contentContainerStyle={styles.settingsContent}>
                 <Text style={styles.settingsLabel}>Modo de lectura</Text>
                 <Segment options={MODES} value={mode} onChange={changeMode} />
                 <Text style={styles.settingsHint}>{MODES[mode].hint}</Text>
@@ -530,11 +544,18 @@ export default function ReaderScreen({ route, navigation }) {
                 <Text style={styles.settingsHint}>
                   {paged ? DIRECTIONS[direction].hint : 'En Cascada se lee hacia abajo en los dos sentidos.'}
                 </Text>
+                {manga && paged && (
+                  <>
+                    <Text style={styles.settingsLabel}>Para avanzar, toca</Text>
+                    <Segment options={MANGA_SIDES} value={mangaSide} onChange={changeMangaSide} />
+                    <Text style={styles.settingsHint}>{MANGA_SIDES[mangaSide].hint} Vale para todos tus mangas.</Text>
+                  </>
+                )}
                 <Text style={styles.settingsLabel}>Zoom</Text>
                 <Text style={styles.settingsHint}>
                   Pellizca o toca dos veces una página para acercar. Arrastra para moverte y toca dos veces para volver.
                 </Text>
-              </View>
+              </ScrollView>
             )}
 
             {total > 0 && (
@@ -713,9 +734,8 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderColor: '#2a2a2a',
-    padding: 16,
-    gap: 8,
   },
+  settingsContent: { padding: 16, gap: 8 },
   settingsLabel: { color: '#aaa', fontSize: 12, fontWeight: '700', textTransform: 'uppercase', marginTop: 4 },
   settingsHint: { color: '#888', fontSize: 13, lineHeight: 18 },
   segment: { flexDirection: 'row', backgroundColor: '#111', borderRadius: 10, padding: 4, gap: 4 },
