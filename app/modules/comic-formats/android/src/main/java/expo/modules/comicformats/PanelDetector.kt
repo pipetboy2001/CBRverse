@@ -43,19 +43,19 @@ internal class PanelDetector(pixels: IntArray, private val w: Int, private val h
     }
   }
 
-  // Cada viñeta como [x0, y0, x1, y1], de 0 a 1, en orden de lectura.
-  fun detect(): List<DoubleArray> {
+  // Cada viñeta como [x0, y0, x1, y1], de 0 a 1, en orden de lectura; `rtl` es el del manga, de derecha a izquierda.
+  fun detect(rtl: Boolean): List<DoubleArray> {
     val page = doubleArrayOf(0.0, 0.0, w.toDouble(), 0.0, w.toDouble(), h.toDouble(), 0.0, h.toDouble())
     val found = mutableListOf<DoubleArray>()
-    collect(divide(page, 0), found)
+    collect(divide(page, 0), rtl, found)
     return found.map { doubleArrayOf(it.minOf(0) / w, it.minOf(1) / h, it.maxOf(0) / w, it.maxOf(1) / h) }
   }
 
-  private fun collect(node: Node, into: MutableList<DoubleArray>) {
+  private fun collect(node: Node, rtl: Boolean, into: MutableList<DoubleArray>) {
     when (node) {
       is Leaf -> if (area(node.shape) > MIN_AREA * w * h) into.add(node.shape)
-      is Columns -> node.nodes.forEach { collect(it, into) }
-      is Rows -> node.bands.forEach { collect(it, into) }
+      is Columns -> (if (rtl) node.nodes.asReversed() else node.nodes).forEach { collect(it, rtl, into) }
+      is Rows -> node.bands.forEach { collect(it, rtl, into) }
     }
   }
 

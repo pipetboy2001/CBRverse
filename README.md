@@ -60,7 +60,7 @@ En modo manga, `←` y `→` se invierten.
 - **Biblioteca:** sigue donde quedaste, organiza tus series en listas y entérate de los números nuevos.
 - **Importar:** agrega tus archivos CBZ, CBR y PDF, o una carpeta entera como serie.
 - **Descargas:** guarda capítulos para leerlos sin conexión.
-- **Lector:** en cascada, como libro o viñeta por viñeta, en vertical u horizontal.
+- **Lector:** en cascada, como libro o viñeta por viñeta, en vertical u horizontal y con modo manga.
 - **Apariencia:** tema claro u oscuro y varias paletas de color.
 
 **Instalar:** descarga el `.apk` del [último release](https://github.com/pipetboy2001/CBRverse/releases/latest) en un teléfono Android de 64 bits y permite instalar apps de origen desconocido. La app avisa cuando sale una versión nueva.

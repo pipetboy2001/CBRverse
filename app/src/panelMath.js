@@ -8,15 +8,15 @@ const OVERLAP = 0.06; // lo que se repite entre partes vecinas, para no partir u
 const MAX_SCALE = 4;
 const FILL = 0.92; // el resto es margen: los globos suelen salirse de su viñeta
 
-// `ratio` es alto/ancho de la página. Las partes van de izquierda a derecha y de arriba abajo.
-function parts([x0, y0, x1, y1], ratio) {
+// `ratio` es alto/ancho de la página. Las partes van por filas, de arriba abajo; en manga (rtl), desde la derecha.
+function parts([x0, y0, x1, y1], ratio, rtl) {
   const width = x1 - x0;
   const height = y1 - y0;
   const cols = width > 0.6 ? 2 : 1;
   const rows = Math.max(1, Math.round((height * ratio) / (width / cols) / 1.5));
   if (cols * rows === 1) return [];
   return Array.from({ length: cols * rows }, (_, i) => {
-    const col = i % cols;
+    const col = rtl ? cols - 1 - (i % cols) : i % cols;
     const row = Math.floor(i / cols);
     return [
       Math.max(x0, x0 + width * (col / cols - OVERLAP)),
@@ -28,11 +28,12 @@ function parts([x0, y0, x1, y1], ratio) {
 }
 
 // Lo que se va mostrando de una página, en orden. Una portada se ve entera, sin recorrerla.
-export function readingSteps(panels, ratio, isCover) {
+// `panels` ya viene en el orden de lectura.
+export function readingSteps(panels, ratio, isCover, rtl) {
   if (isCover || !panels.length) return [WHOLE_PAGE];
   return panels.flatMap((p) => {
     const big = (p[2] - p[0]) * (p[3] - p[1]) >= BIG_AREA;
-    return big ? [p, ...parts(p, ratio)] : [p];
+    return big ? [p, ...parts(p, ratio, rtl)] : [p];
   });
 }
 

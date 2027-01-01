@@ -5,15 +5,16 @@ import { useTheme } from './theme';
 const MAX_TICKS = 50; // más no entran en el ancho de un teléfono
 
 // Scrubber: one tick per page (or per group of pages in long chapters); tap or drag along it to jump.
-// `page` and onChange use 0-based indexes.
-export default function PageTimeline({ page, total, onChange }) {
+// `page` and onChange use 0-based indexes. `rtl` (manga) puts the first page on the right.
+export default function PageTimeline({ page, total, rtl, onChange }) {
   const [drag, setDrag] = useState(null);
   const { colors } = useTheme();
   const g = useRef({ width: 1, origin: 0, last: null }).current;
-  Object.assign(g, { total, onChange }); // responder is created once; read live props through the ref
+  Object.assign(g, { total, rtl, onChange }); // responder is created once; read live props through the ref
 
   const pick = (x) => {
-    const p = Math.min(Math.max(Math.floor((x / g.width) * g.total), 0), g.total - 1);
+    const along = g.rtl ? g.width - x : x;
+    const p = Math.min(Math.max(Math.floor((along / g.width) * g.total), 0), g.total - 1);
     if (p !== g.last) {
       g.last = p;
       setDrag(p);
@@ -43,7 +44,7 @@ export default function PageTimeline({ page, total, onChange }) {
 
   return (
     <View
-      style={styles.box}
+      style={[styles.box, rtl && styles.reversed]}
       accessible
       accessibilityRole="adjustable"
       accessibilityLabel="Página"
@@ -52,7 +53,11 @@ export default function PageTimeline({ page, total, onChange }) {
       onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
     >
       <Text style={styles.num}>{shown + 1}</Text>
-      <View style={styles.track} onLayout={(e) => (g.width = e.nativeEvent.layout.width)} {...responder.panHandlers}>
+      <View
+        style={[styles.track, rtl && styles.reversed]}
+        onLayout={(e) => (g.width = e.nativeEvent.layout.width)}
+        {...responder.panHandlers}
+      >
         {Array.from({ length: ticks }, (_, i) => (
           <View
             key={i}
@@ -77,6 +82,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#1f1f1f',
     gap: 10,
   },
+  reversed: { flexDirection: 'row-reverse' },
   num: { color: '#fff', fontWeight: '700', fontSize: 15, minWidth: 24, textAlign: 'center' },
   total: { color: '#777', fontSize: 12, minWidth: 20, textAlign: 'center' },
   track: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center' },

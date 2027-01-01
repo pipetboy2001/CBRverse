@@ -69,9 +69,9 @@ export const chapterQuery = (seriesSlug, chapterSlug) => ({
 });
 
 // Viñetas de una página, para el modo Viñetas. Si falla se muestra la página entera.
-export const panelsQuery = (uri) => ({
-  queryKey: ['panels', uri],
-  queryFn: () => ComicFormats.detectPanels(uri),
+export const panelsQuery = (uri, rtl) => ({
+  queryKey: ['panels', uri, rtl],
+  queryFn: () => ComicFormats.detectPanels(uri, rtl),
   staleTime: Infinity,
   retry: false,
 });
