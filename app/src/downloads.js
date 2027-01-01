@@ -75,10 +75,11 @@ export async function downloadChapter(seriesSlug, seriesMeta, chapter, images, o
       pages.push(name);
       onProgress?.(i + 1, images.length);
     }
-    const index = load();
     const { readSlugs, ...meta } = seriesMeta;
+    const cachedCover = await cacheCover(seriesSlug, meta.cover);
+    const index = load(); // sin esperas hasta save(): si en el medio se borra otra descarga, no reaparece
     const prev = index[seriesSlug] ?? { downloaded: {} };
-    const cover = (await cacheCover(seriesSlug, meta.cover)) || prev.cover || meta.cover;
+    const cover = cachedCover || prev.cover || meta.cover;
     index[seriesSlug] = {
       ...prev,
       ...meta,

@@ -4,7 +4,8 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from './src/queryClient';
 import { AuthProvider, useAuth } from './src/AuthContext';
 import { ThemeProvider, useTheme } from './src/theme';
 import { CoverCacheProvider } from './src/coverCache';
@@ -25,7 +26,6 @@ import DownloadsScreen from './src/screens/DownloadsScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
-const queryClient = new QueryClient();
 
 const TAB_ICONS = {
   Biblioteca: 'library',
