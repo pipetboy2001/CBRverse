@@ -29,9 +29,9 @@ export default function useImportComics() {
     try {
       const picked = await pickComics(source);
       if (!picked) return;
-      if (!picked.files.length) return Alert.alert('Carpeta sin cómics', 'No encontramos archivos CBZ, CBR o PDF en esa carpeta.');
+      if (!picked.length) return Alert.alert('Carpeta sin cómics', 'No encontramos archivos CBZ, CBR o PDF en esa carpeta ni en sus subcarpetas.');
       cancelled.current = false;
-      setState({ current: 1, total: picked.files.length, title: '' });
+      setState({ current: 1, total: picked.length, title: '' });
       const { added, repeated, failed } = await importComics(picked, setState, () => cancelled.current, askPassword);
       const notes = [
         repeated > 0 && `${plural(repeated, 'ya estaba importado', 'ya estaban importados')}.`,
@@ -50,7 +50,7 @@ export default function useImportComics() {
   };
 
   const start = () =>
-    Alert.alert('Importar cómics', 'Elige archivos CBZ, CBR o PDF, o una carpeta para agregarla como una serie.', [
+    Alert.alert('Importar cómics', 'Elige archivos CBZ, CBR o PDF, o una carpeta. Cada subcarpeta se agrega como una serie.', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Carpeta', onPress: () => run('folder') },
       { text: 'Archivos', onPress: () => run('files') },
