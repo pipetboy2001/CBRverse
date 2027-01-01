@@ -7,7 +7,7 @@
 import { parse } from 'node-html-parser';
 import { getPdfPages } from './drivePdf.js';
 
-export const PREFIX = 'mb:';
+const PREFIX = 'mb:';
 const BASE = 'https://megabanana.mx';
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -163,3 +163,23 @@ export async function getChapterImages(seriesSlug, chapterSlug) {
   const chapterMeta = data.chapters?.find((c) => String(c.number) === String(number));
   return { title: chapterMeta?.title || data.title, images: data.pages };
 }
+
+export const source = {
+  label: 'MegaBanana',
+  icon: 'newspaper-outline',
+  prefix: PREFIX,
+  filters: [
+    { key: '', label: 'Todos' },
+    { key: 'marvel', label: 'Marvel' },
+    { key: 'dc', label: 'DC' },
+    { key: 'image', label: 'Image' },
+    { key: 'dark-horse', label: 'Dark Horse' },
+    { key: 'independientes', label: 'Indies' },
+  ],
+  // No publica por número y siempre da primero sus series nuevas: se muestra esa única opción para que se sepa
+  // qué se está viendo.
+  orders: [{ key: 'new-manga', label: 'Series nuevas' }],
+  searchCatalog,
+  getSeries,
+  getChapterImages,
+};

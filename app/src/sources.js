@@ -3,13 +3,9 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { storage } from './AuthContext';
+import { SOURCES } from './catalogSources';
 
 export const SOURCES_KEY = 'enabled_sources';
-
-export const SOURCES = {
-  marmota: { label: 'Marmota', icon: 'book-outline' },
-  megabanana: { label: 'MegaBanana', icon: 'newspaper-outline' },
-};
 
 // enabled === [] means the user never configured this (first run): Explorar
 // should point them at Ajustes instead of silently picking one for them.
@@ -19,7 +15,7 @@ export function useSources() {
     useCallback(() => {
       storage.getItemAsync(SOURCES_KEY).then((raw) => {
         try {
-          setEnabled(raw ? JSON.parse(raw) : []);
+          setEnabled(raw ? JSON.parse(raw).filter((key) => SOURCES[key]) : []); // one may be gone after an update
         } catch {
           setEnabled([]);
         }

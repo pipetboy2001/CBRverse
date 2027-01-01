@@ -16,7 +16,8 @@ test('reads stored and deflated pages in natural order, ignoring everything else
     'c/.hidden.jpg': strToU8('junk'),
   });
   const [read, size] = open(bytes);
-  const pages = await listPages(read, size);
+  const { pages, info } = await listPages(read, size);
+  assert.deepStrictEqual(await readPage(read, info), strToU8('<x/>'));
   assert.deepStrictEqual(pages.map((p) => p.name), ['c/page1.png', 'c/page2.JPG', 'c/page10.jpg']);
   const out = await Promise.all(pages.map((p) => readPage(read, p)));
   assert.deepStrictEqual(out, [page('one'), page('two'), page('ten')]);
@@ -26,7 +27,7 @@ test('finds the directory behind an archive comment', async () => {
   const zip = zipSync({ 'a.jpg': page('a') });
   const bytes = new Uint8Array(zip.length + 300).fill(65);
   bytes.set(zip);
-  assert.strictEqual((await listPages(...open(bytes))).length, 1);
+  assert.strictEqual((await listPages(...open(bytes))).pages.length, 1);
 });
 
 test('rejects what it cannot read with a specific reason', async () => {
@@ -43,7 +44,10 @@ test('rejects what it cannot read with a specific reason', async () => {
 });
 
 test('derives series and issue from file names', () => {
-  const t = (f, series, title = series) => assert.deepStrictEqual(parseFileName(f), { series, title }, f);
+  const t = (f, series, title = series) => {
+    const parsed = parseFileName(f);
+    assert.deepStrictEqual([parsed.series, parsed.title], [series, title], f);
+  };
   t('Batman_001 (2016) (Digital).cbz', 'Batman', 'Batman #1');
   t('Saga #12.cbr', 'Saga', 'Saga #12');
   t('Action Comics #1000.cbz', 'Action Comics', 'Action Comics #1000');

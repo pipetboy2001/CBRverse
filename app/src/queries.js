@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import ComicFormats from '../modules/comic-formats';
 import * as api from './api';
 import { LOCAL_SUPPORTED, deleteLocalSeries, isLocal, listLocal } from './localComics';
-import { getDownloadedChapterSlugs, listDownloads, deleteDownloadedSeries } from './downloads';
+import { getDownloadedChapterSlugs, listDownloads, deleteDownloadedSeries, loadPending, savePending } from './downloads';
 import { createDownloadQueue } from './downloadQueue';
 import { successFeedback } from './haptics';
 import { queryClient } from './queryClient';
@@ -40,6 +40,9 @@ export function useCatalogQuery(q, page, filter, source, order) {
     },
   });
 }
+
+// staleTime de una serie: si no se supo qué está leído, se vuelve a pedir en la próxima visita.
+export const freshFor = (ms) => (query) => (query.state.data?.readsUnknown ? 0 : ms);
 
 export const seriesQuery = (slug, token) => ({
   queryKey: ['series', slug, token || null],
@@ -133,10 +136,23 @@ export function useRemoveFromHistoryMutation(token) {
   });
 }
 
-export const downloadQueue = createDownloadQueue(api.downloadChapter, () => {
+const onChapterSaved = () => {
   queryClient.invalidateQueries({ queryKey: ['downloads'] });
   if (!downloadQueue.getItems().some((i) => i.status !== 'failed')) successFeedback(); // una vez, no por capítulo
-});
+};
+export const downloadQueue = createDownloadQueue(api.downloadChapter, onChapterSaved, savePending);
+
+// Al abrir la app retoma lo que faltaba, y al volver a ella reintenta lo que falló: Android puede cortar las
+// descargas mientras está en segundo plano.
+export function useResumeDownloads() {
+  useEffect(() => {
+    downloadQueue.restore(loadPending());
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') downloadQueue.retryFailed();
+    });
+    return () => sub.remove();
+  }, []);
+}
 
 export const useDownloadItems = () => useSyncExternalStore(downloadQueue.subscribe, downloadQueue.getItems);
 

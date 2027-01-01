@@ -6,6 +6,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 
 const root = () => new Directory(Paths.document, 'downloads');
 const indexFile = () => new File(root(), 'index.json');
+const queueFile = () => new File(root(), 'queue.json');
 
 // index.json: { [seriesSlug]: { title, cover, description, ..., chapters: [...],
 //   downloaded: { [chapterSlug]: { title, pages: ['0001.webp', ...] } } } }
@@ -14,13 +15,15 @@ function load() {
   return file.exists ? JSON.parse(file.textSync()) : {};
 }
 
-function save(index) {
+function writeJson(file, data) {
   if (!root().exists) root().create({ intermediates: true });
-  const tmp = new File(root(), 'index.tmp');
+  const tmp = new File(root(), 'write.tmp');
   tmp.create({ overwrite: true, intermediates: true });
-  tmp.writeSync(JSON.stringify(index));
-  tmp.moveSync(indexFile(), { overwrite: true }); // nunca deja el índice a medio escribir
+  tmp.writeSync(JSON.stringify(data));
+  tmp.moveSync(file, { overwrite: true }); // nunca deja el archivo a medio escribir
 }
+
+const save = (index) => writeJson(indexFile(), index);
 
 const dirKey = (seriesSlug, chapterSlug) => `dl_${seriesSlug}_${chapterSlug}`.replace(/[^\w.-]/g, '_');
 const chapterDir = (seriesSlug, chapterSlug) => new Directory(root(), dirKey(seriesSlug, chapterSlug));
@@ -63,8 +66,8 @@ export function getDownloadedChapter(seriesSlug, chapterSlug) {
   return { title: entry.title, images: entry.pages.map((p) => new File(dir, p).uri) };
 }
 
-// seriesMeta: lo que devuelve getSeries sin readSlugs (title, cover, chapters, etc).
-export async function downloadChapter(seriesSlug, seriesMeta, chapter, images, onProgress) {
+// seriesMeta: los datos de la serie que se guardan (title, cover, chapters, etc).
+export async function downloadChapter(seriesSlug, meta, chapter, images, onProgress) {
   const dir = chapterDir(seriesSlug, chapter.slug);
   dir.create({ intermediates: true, overwrite: true });
   try {
@@ -75,7 +78,6 @@ export async function downloadChapter(seriesSlug, seriesMeta, chapter, images, o
       pages.push(name);
       onProgress?.(i + 1, images.length);
     }
-    const { readSlugs, ...meta } = seriesMeta;
     const cachedCover = await cacheCover(seriesSlug, meta.cover);
     const index = load(); // sin esperas hasta save(): si en el medio se borra otra descarga, no reaparece
     const prev = index[seriesSlug] ?? { downloaded: {} };
@@ -91,6 +93,27 @@ export async function downloadChapter(seriesSlug, seriesMeta, chapter, images, o
     if (dir.exists) dir.delete(); // no dejar una descarga a medias
     throw e;
   }
+}
+
+// Lo que falta descargar, para retomarlo al volver a abrir la app. pending: [{ series, chapter }]
+// queue.json: { series: { [slug]: serie }, chapters: [[slug de la serie, capítulo], ...] }
+export function savePending(pending) {
+  const series = Object.fromEntries(pending.map((p) => [p.series.slug, p.series]));
+  writeJson(queueFile(), { series, chapters: pending.map((p) => [p.series.slug, p.chapter]) });
+}
+
+// Un capítulo que quedó a medias se vuelve a bajar entero: sus páginas sueltas se borran acá.
+export function loadPending() {
+  const file = queueFile();
+  if (!file.exists) return [];
+  const { series, chapters } = JSON.parse(file.textSync());
+  const index = load();
+  const pending = chapters.filter(([slug, chapter]) => !index[slug]?.downloaded?.[chapter.slug]);
+  for (const [slug, chapter] of pending) {
+    const dir = chapterDir(slug, chapter.slug);
+    if (dir.exists) dir.delete();
+  }
+  return pending.map(([slug, chapter]) => ({ series: series[slug], chapter }));
 }
 
 // La portada cacheada es un archivo local; si no se pudo cachear, cover sigue siendo la URL remota.

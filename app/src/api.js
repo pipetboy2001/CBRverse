@@ -1,14 +1,6 @@
 import { isLocal, getLocalChapter, getLocalSeries, setLocalRead, touchLocalOpen, clearLocalHistory } from './localComics';
-import { searchCatalog, getSeries as scrapeSeries, getChapterImages } from './scraper';
-import {
-  PREFIX as MEGABANANA_PREFIX,
-  searchCatalog as searchCatalogMegabanana,
-  getSeries as scrapeSeriesMegabanana,
-  getChapterImages as getChapterImagesMegabanana,
-} from './scraperMegabanana';
+import { SOURCES, sourceOf } from './catalogSources';
 import { getCachedSeries, getDownloadedChapter, downloadChapter as saveDownloadedChapter } from './downloads';
-
-const isMegabanana = (slug) => !!slug?.startsWith(MEGABANANA_PREFIX);
 
 export const BASE_URL = 'https://vigneta.vercel.app';
 // Páginas estáticas del lector web (public/).
@@ -56,24 +48,23 @@ export function register(email, password) {
 // Estas tres llaman directo al sitio fuente desde el dispositivo: marmota.me
 // bloquea las IPs de datacenter (Vercel incluido) pero no las de usuarios.
 export function getCatalog(q, page, filter, source, order) {
-  if (source === 'megabanana') return searchCatalogMegabanana({ q, page, filter });
-  return searchCatalog({ q, page, filter, order });
+  return SOURCES[source].searchCatalog({ q, page, filter, order });
 }
 
+// readsUnknown: no se pudo saber qué está leído (falló el backend o no hay internet); readSlugs va vacío.
 export async function getSeries(slug, token) {
   if (isLocal(slug)) return getLocalSeries(slug);
   try {
-    const scrape = isMegabanana(slug) ? scrapeSeriesMegabanana(slug) : scrapeSeries(slug);
     const [series, status] = await Promise.all([
-      scrape,
-      get(`/api/read-status/${encodeURIComponent(slug)}`, token),
+      sourceOf(slug).getSeries(slug),
+      get(`/api/read-status/${encodeURIComponent(slug)}`, token).catch(() => null),
     ]);
-    return { ...series, readSlugs: status.readSlugs };
+    return { ...series, readSlugs: status?.readSlugs ?? [], readsUnknown: !status };
   } catch (err) {
     // Sin internet (u otra falla): si hay capítulos descargados, se abre con esos datos.
     const cached = getCachedSeries(slug);
     if (!cached) throw err;
-    return { ...cached, readSlugs: [], offline: true };
+    return { ...cached, readSlugs: [], readsUnknown: true, offline: true };
   }
 }
 
@@ -81,17 +72,14 @@ export function getChapter(seriesSlug, chapterSlug) {
   const downloaded = getDownloadedChapter(seriesSlug, chapterSlug);
   if (downloaded) return downloaded;
   if (isLocal(seriesSlug)) return getLocalChapter(seriesSlug, chapterSlug);
-  if (isMegabanana(seriesSlug)) return getChapterImagesMegabanana(seriesSlug, chapterSlug);
-  return getChapterImages(seriesSlug, chapterSlug);
+  return sourceOf(seriesSlug).getChapterImages(seriesSlug, chapterSlug);
 }
 
-// series: lo que devuelve getSeries (con readSlugs, que acá no hace falta). chapter: { slug, title }.
+// series: lo que devuelve getSeries; el estado del momento (leídos, sin conexión) no se guarda. chapter: { slug, title }.
 export async function downloadChapter(series, chapter, onProgress) {
-  const { readSlugs, ...meta } = series;
+  const { readSlugs, readsUnknown, offline, ...meta } = series;
   // Las imágenes para descargar siempre vienen de la fuente, nunca de una descarga previa.
-  const { images } = isMegabanana(series.slug)
-    ? await getChapterImagesMegabanana(series.slug, chapter.slug)
-    : await getChapterImages(series.slug, chapter.slug);
+  const { images } = await sourceOf(series.slug).getChapterImages(series.slug, chapter.slug);
   return saveDownloadedChapter(series.slug, meta, chapter, images, onProgress);
 }
 

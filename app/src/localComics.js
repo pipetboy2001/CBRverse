@@ -2,7 +2,9 @@
 // screen and the history treat them like catalog ones. Nothing about them is sent to the backend.
 import { Platform } from 'react-native';
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
+import { strFromU8 } from 'fflate';
 import { byName, listPages, parseFileName, readPage } from './cbz';
+import { describeIssue, folderTitle, isImported, parseComicInfo, sameSeries, seriesFor } from './comicMeta';
 import ComicFormats from '../modules/comic-formats';
 import { withPassword } from './passwordRetry';
 
@@ -13,7 +15,8 @@ export const isLocal = (slug) => !!slug?.startsWith(PREFIX);
 const root = () => new Directory(Paths.document, 'comics');
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
-// index.json: [{ id, title, issues: [{ id, title, file, pages: ['0001.jpg'], readAt }] }]
+// index.json: [{ id, title, issues: [{ id, title, file, size, year, summary, pages: ['0001.jpg'], readAt }] }]
+// size, year and summary may be missing.
 // Read and written synchronously, so two changes can't interleave. Paths are relative: iOS moves the app's folder.
 function load() {
   const file = new File(root(), 'index.json');
@@ -59,6 +62,7 @@ export async function getLocalSeries(slug) {
     slug,
     title: s.title,
     cover: pageUri(s.issues[0], s.issues[0].pages[0]),
+    description: s.issues.find((i) => i.summary)?.summary,
     chapters: s.issues.map((i) => ({
       slug: i.id,
       title: i.title,
@@ -117,6 +121,15 @@ function deleteLeftovers() {
   for (const entry of root().list()) if (entry instanceof Directory && !known.has(entry.name)) entry.delete();
 }
 
+// A comic without a usable ComicInfo.xml is still a comic.
+async function readInfo(readXml) {
+  try {
+    return parseComicInfo(await readXml());
+  } catch {
+    return null;
+  }
+}
+
 async function unpack(file, id, isCancelled) {
   const handle = file.open(FileMode.ReadOnly);
   try {
@@ -126,20 +139,22 @@ async function unpack(file, id, isCancelled) {
     };
     const dir = new Directory(root(), id);
     const pages = [];
-    for (const page of await listPages(read, handle.size ?? file.size)) {
+    const found = await listPages(read, handle.size ?? file.size);
+    for (const page of found.pages) {
       if (isCancelled()) return null;
       if (!pages.length) dir.create({ intermediates: true });
       const name = `${String(pages.length + 1).padStart(4, '0')}.${page.name.split('.').pop().toLowerCase()}`;
       await new File(dir, name).write(await readPage(read, page));
       pages.push(name);
     }
-    return pages;
+    return { pages, info: found.info && (await readInfo(async () => strFromU8(await readPage(read, found.info)))) };
   } finally {
     handle.close();
   }
 }
 
 // ZIP normal en JS; RAR, PDF y ZIP con contraseña pasan al módulo nativo.
+// Devuelve { pages, info }, o null si se canceló.
 async function extractPages(file, id, isCancelled, askPassword) {
   try {
     return await unpack(file, id, isCancelled);
@@ -151,7 +166,12 @@ async function extractPages(file, id, isCancelled, askPassword) {
     deleteDir(id); // restos de un intento anterior
     return ComicFormats.extract(file.uri, new Directory(root(), id).uri, password);
   }, askPassword);
-  return isCancelled() ? null : pages;
+  if (isCancelled()) return null;
+  const xml = new File(root(), id, 'ComicInfo.xml'); // el módulo lo deja junto a las páginas
+  if (!xml.exists) return { pages, info: null };
+  const info = await readInfo(() => xml.text());
+  xml.delete();
+  return { pages, info };
 }
 
 const FAILURES = {
@@ -163,7 +183,17 @@ const FAILURES = {
   damaged: 'está dañado o incompleto.',
 };
 
-// Resolves to null when the user backs out of the picker; otherwise { files, seriesTitle? }.
+function listFolder(folder, path = [folder.name]) {
+  const series = folderTitle(path);
+  return folder.list().flatMap((entry) => {
+    if (entry.name.startsWith('.')) return [];
+    if (entry instanceof Directory) return listFolder(entry, [...path, entry.name]);
+    return /\.(cbz|cbr|zip|rar|pdf)$/i.test(entry.name) ? [{ file: entry, folder: series }] : [];
+  });
+}
+
+// Resolves to null when the user backs out of the picker; otherwise [{ file, folder? }], where folder is the
+// title of the series made from the folder it was in.
 export async function pickComics(source) {
   if (source === 'folder') {
     let folder;
@@ -172,45 +202,55 @@ export async function pickComics(source) {
     } catch {
       return null; // this picker rejects on cancel
     }
-    const files = folder.list().filter((f) => f instanceof File && /\.(cbz|cbr|zip|rar|pdf)$/i.test(f.name));
-    return { files, seriesTitle: folder.name };
+    return listFolder(folder);
   }
   // Any type: Android doesn't agree on a MIME type for CBZ, so the contents decide.
   const picked = await File.pickFileAsync({ multipleFiles: true });
-  return picked.canceled ? null : { files: picked.result };
+  return picked.canceled ? null : picked.result.map((file) => ({ file }));
 }
 
-// A folder becomes one series; loose files are grouped by the series in their names.
-export async function importComics({ files, seriesTitle }, onProgress, isCancelled, askPassword) {
+// Each folder becomes one series; loose files are grouped by the series in their ComicInfo.xml or their names.
+export async function importComics(picked, onProgress, isCancelled, askPassword) {
   const result = { added: 0, repeated: 0, failed: [] };
   deleteLeftovers();
-  const sorted = [...files].sort((a, b) => byName(a.name, b.name));
-  for (const [i, file] of sorted.entries()) {
+  const sortKey = ({ file, folder = '' }) => `${folder}/${file.name}`;
+  const sorted = [...picked].sort((a, b) => byName(sortKey(a), sortKey(b)));
+  for (const [i, { file, folder }] of sorted.entries()) {
     if (isCancelled()) break;
     const parsed = parseFileName(file.name);
-    const title = seriesTitle || parsed.series;
-    const sameTitle = (s) => s.title.toLowerCase() === title.toLowerCase();
     onProgress({ current: i + 1, total: sorted.length, title: parsed.title });
-    if (load().find(sameTitle)?.issues.some((x) => x.file === file.name)) {
+    if (isImported(load(), file, folder ?? parsed.series)) {
       result.repeated++;
       continue;
     }
     const id = newId();
-    let pages = null;
+    let extracted = null;
     try {
-      pages = await extractPages(file, id, isCancelled, (wrong) => askPassword(file.name, wrong));
+      extracted = await extractPages(file, id, isCancelled, (wrong) => askPassword(file.name, wrong));
     } catch (e) {
       const reason = FAILURES[e.code] ?? 'no se pudo copiar. Revisa el espacio disponible.';
       result.failed.push(`${file.name} ${reason}`);
     }
-    if (!pages) {
+    if (!extracted) {
       deleteDir(id);
       continue;
     }
+    const { pages, info } = extracted;
+    const issue = describeIssue(file.name, info, folder);
     const index = load();
-    let series = index.find(sameTitle);
+    const title = seriesFor(index, issue);
+    let series = index.find((s) => sameSeries(s.title, title));
     if (!series) index.push((series = { id: newId(), title, issues: [] }));
-    series.issues.push({ id, title: parsed.title, file: file.name, pages, readAt: null });
+    series.issues.push({
+      id,
+      title: issue.title,
+      file: file.name,
+      size: file.size,
+      year: issue.year,
+      summary: info?.summary,
+      pages,
+      readAt: null,
+    });
     series.issues.sort((a, b) => byName(a.title, b.title));
     save(index);
     result.added++;

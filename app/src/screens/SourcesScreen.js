@@ -1,5 +1,6 @@
 import { SettingsPage, SectionLabel, Hint, RowGroup } from '../settingsUi';
-import { SOURCES, useSources } from '../sources';
+import { SOURCES } from '../catalogSources';
+import { useSources } from '../sources';
 import { tapFeedback } from '../haptics';
 
 export default function SourcesScreen() {
@@ -23,7 +24,7 @@ export default function SourcesScreen() {
         })}
       />
       <Hint>
-        Elige una, las dos, o ninguna. Lo que actives aquí es lo que vas a ver en Explorar; sin ninguna
+        Elige una, varias o ninguna. Lo que actives aquí es lo que vas a ver en Explorar; sin ninguna
         activa, Explorar te va a pedir que elijas.
       </Hint>
     </SettingsPage>

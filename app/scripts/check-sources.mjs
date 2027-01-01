@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Prueba de punta a punta de cada fuente (catálogo -> serie -> capítulo), tal como la usa
 // la app. Pensado para correr semanalmente y avisar si un sitio cambió su HTML o se cayó.
-import * as marmota from '../src/scraper.js';
-import * as megabanana from '../src/scraperMegabanana.js';
+import { SOURCES } from '../src/catalogSources.js';
 
 async function checkSource(name, scraper, q) {
   const steps = [];
@@ -22,28 +21,32 @@ async function checkSource(name, scraper, q) {
 
     return { name, ok: true, steps };
   } catch (err) {
-    return { name, ok: false, steps, error: err.message };
+    // Un 403 de un sitio que bloquea datacenters no dice nada sobre si cambió: queda sin verificar.
+    const blocked = !!scraper.blocksDatacenters && /: 403$/.test(err.message);
+    return { name, ok: false, blocked, steps, error: err.message };
   }
 }
 
 const results = await Promise.all([
-  checkSource('marmota', marmota),
-  checkSource('megabanana', megabanana),
-  checkSource('megabanana (PDF)', megabanana, 'moon girl'), // sus capítulos son PDF de Google Drive
+  ...Object.entries(SOURCES).map(([name, source]) => checkSource(name, source)),
+  checkSource('megabanana (PDF)', SOURCES.megabanana, 'moon girl'), // sus capítulos son PDF de Google Drive
 ]);
 
 for (const r of results) {
   console.log(`\n== ${r.name} ==`);
   r.steps.forEach((s) => console.log(`  ✓ ${s}`));
-  if (!r.ok) console.log(`  ✗ ${r.error}`);
+  if (!r.ok) console.log(`  ${r.blocked ? '?' : '✗'} ${r.error}`);
 }
 
-const failed = results.filter((r) => !r.ok);
+const blocked = results.filter((r) => r.blocked).map((r) => r.name);
+if (blocked.length) {
+  const note = `Sin verificar, bloquea esta red: ${blocked.join(', ')}. Para comprobarlo, corre este script desde una conexión hogareña.`;
+  console.log(`\n${process.env.GITHUB_ACTIONS ? '::warning::' : ''}${note}`);
+}
+
+const failed = results.filter((r) => !r.ok && !r.blocked);
 if (failed.length) {
   console.log(`\n${failed.length} fuente(s) con problemas: ${failed.map((r) => r.name).join(', ')}`);
-  // marmota bloquea IPs de datacenter (ver scraper.js): un fallo acá puede ser eso, no
-  // necesariamente que el sitio cambió su HTML. Conviene revisar el log antes de "arreglar" algo.
-  console.log('Nota: un fallo puede ser que el sitio bloqueó la IP del runner, no que cambió su estructura.');
   process.exit(1);
 }
-console.log('\nTodo OK.');
+console.log(blocked.length ? '\nEl resto, OK.' : '\nTodo OK.');
