@@ -58,7 +58,7 @@ En modo manga, `←` y `→` se invierten.
 </p>
 
 - **Biblioteca:** sigue donde quedaste, organiza tus series en listas y entérate de los números nuevos.
-- **Importar:** agrega tus archivos CBZ, CBR y PDF, o una carpeta entera como serie.
+- **Importar:** agrega tus archivos CBZ, CBR y PDF, o una carpeta con una serie en cada subcarpeta. Usa los datos de `ComicInfo.xml` si el archivo los trae.
 - **Descargas:** guarda un capítulo, los siguientes o la serie entera para leer sin conexión.
 - **Lector:** en cascada, como libro o viñeta por viñeta, en vertical u horizontal y con modo manga.
 - **Apariencia:** tema claro u oscuro y varias paletas de color.

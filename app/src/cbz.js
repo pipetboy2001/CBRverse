@@ -3,6 +3,7 @@ import { inflateSync, strFromU8 } from 'fflate';
 
 const IMAGE = /\.(jpe?g|png|webp|gif|bmp)$/i;
 const MAX_PAGE_BYTES = 150 * 1024 * 1024; // a bigger "page" is a damaged or malicious file
+const MAX_INFO_BYTES = 1024 * 1024;
 const u16 = (b, i) => b[i] | (b[i + 1] << 8);
 const u32 = (b, i) => (u16(b, i) | (u16(b, i + 2) << 16)) >>> 0;
 
@@ -18,7 +19,8 @@ export class ComicError extends Error {
   }
 }
 
-// read: async (offset, length) => Uint8Array. Returns the pages in reading order.
+// read: async (offset, length) => Uint8Array. Returns { pages, info }: the pages in reading order and the entry of
+// its ComicInfo.xml, if any. Both are read with readPage.
 export async function listPages(read, size) {
   const head = await read(0, Math.min(4, size));
   if (strFromU8(head, true) === 'Rar!') throw new ComicError('rar'); // go by content: many .cbr files are really zips
@@ -36,25 +38,29 @@ export async function listPages(read, size) {
   const dir = await read(dirOffset, dirSize);
 
   const pages = [];
+  let info = null;
   for (let i = 0; i + 46 <= dir.length && u32(dir, i) === 0x02014b50; ) {
     const nameLength = u16(dir, i + 28);
     const name = strFromU8(dir.subarray(i + 46, i + 46 + nameLength));
     const base = name.split('/').pop();
-    if (IMAGE.test(base) && !base.startsWith('.') && !name.startsWith('__MACOSX/')) {
-      pages.push({
+    const isInfo = base.toLowerCase() === 'comicinfo.xml';
+    if ((isInfo || IMAGE.test(base)) && !base.startsWith('.') && !name.startsWith('__MACOSX/')) {
+      const entry = {
         name,
         encrypted: (u16(dir, i + 8) & 1) === 1,
         method: u16(dir, i + 10),
         packed: u32(dir, i + 20),
         unpacked: u32(dir, i + 24),
         offset: u32(dir, i + 42),
-      });
+      };
+      if (!isInfo) pages.push(entry);
+      else if (!entry.encrypted && entry.unpacked <= MAX_INFO_BYTES) info = entry;
     }
     i += 46 + nameLength + u16(dir, i + 30) + u16(dir, i + 32);
   }
   if (!pages.length) throw new ComicError('empty');
   if (pages.some((p) => p.encrypted)) throw new ComicError('encrypted');
-  return pages.sort((a, b) => byName(a.name, b.name));
+  return { pages: pages.sort((a, b) => byName(a.name, b.name)), info };
 }
 
 export async function readPage(read, page) {
@@ -72,8 +78,9 @@ export async function readPage(read, page) {
   }
 }
 
-// "Batman_001 (2016) (Digital).cbz" -> { series: 'Batman', title: 'Batman #1' }
+// "Batman_001 (2016) (Digital).cbz" -> { series: 'Batman', title: 'Batman #1', number: '1', year: 2016 }
 export function parseFileName(fileName) {
+  const year = Number(fileName.match(/[([]((?:19|20)\d{2})(?!\d)/)?.[1]) || null;
   const clean =
     fileName
       .replace(/\.[a-z0-9]{3}$/i, '')
@@ -83,6 +90,7 @@ export function parseFileName(fileName) {
       .trim() || fileName;
   // Up to 3 digits unless marked with #, so "Spider-Man 2099" stays a title.
   const m = clean.match(/^(.+?)[\s-]+(?:#(\d+(?:\.\d+)?)|(\d{1,3}(?:\.\d+)?))(?:\s+(?:-|of)\s.*)?$/i);
-  if (!m) return { series: clean, title: clean };
-  return { series: m[1], title: `${m[1]} #${Number(m[2] ?? m[3])}` };
+  if (!m) return { series: clean, title: clean, number: null, year };
+  const number = String(Number(m[2] ?? m[3]));
+  return { series: m[1], title: `${m[1]} #${number}`, number, year };
 }

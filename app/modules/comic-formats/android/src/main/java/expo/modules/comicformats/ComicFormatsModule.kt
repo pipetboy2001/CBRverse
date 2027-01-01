@@ -31,6 +31,8 @@ import java.io.RandomAccessFile
 
 private val IMAGE = Regex("\\.(jpe?g|png|webp|gif|bmp)$", RegexOption.IGNORE_CASE)
 private const val MAX_PAGE_BYTES = 150L * 1024 * 1024
+private const val INFO_NAME = "ComicInfo.xml"
+private const val MAX_INFO_BYTES = 1024L * 1024
 private const val PDF_WIDTH = 1600
 private const val DETECTION_SIZE = 800
 
@@ -41,7 +43,8 @@ class ComicFormatsModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("ComicFormats")
 
-    // Deja las páginas en `dest` como 0001.ext, 0002.ext… y devuelve esos nombres.
+    // Deja las páginas en `dest` como 0001.ext, 0002.ext… y devuelve esos nombres. Si el archivo trae un
+    // ComicInfo.xml, también lo deja ahí, con ese nombre.
     AsyncFunction("extract") { source: String, dest: String, password: String? ->
       val context = appContext.reactContext ?: throw ComicFailure("damaged")
       val dir = File(Uri.parse(dest).path!!).apply { mkdirs() }
@@ -169,10 +172,17 @@ class ComicFormatsModule : Module() {
           throw ComicFailure("damaged")
         }
 
+        val info = (0 until archive.numberOfItems).firstOrNull { i ->
+          val path = (archive.getStringProperty(i, PropID.PATH) ?: "").replace('\\', '/')
+          val size = (archive.getProperty(i, PropID.SIZE) as? Long) ?: 0L
+          path.substringAfterLast('/').equals(INFO_NAME, ignoreCase = true) && !path.startsWith("__MACOSX/") &&
+            size in 1..MAX_INFO_BYTES
+        }
+
         // Los nombres de salida son propios: nada de las rutas del archivo llega al disco.
         val names = pages.mapIndexed { order, (i, path) ->
           i to pageName(order, path.substringAfterLast('.').lowercase())
-        }.toMap()
+        }.toMap() + listOfNotNull(info?.let { it to INFO_NAME })
         val extraction = Extraction(dir, names, password)
         try {
           // De una sola pasada: en un RAR sólido cada página depende de las anteriores.
