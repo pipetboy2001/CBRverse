@@ -10,8 +10,11 @@ export async function loadProgress(store, series, chapter) {
   return Number.isInteger(page) && page > 0 ? { page, total: total || null } : null;
 }
 
-export async function loadPage(store, series, chapter) {
-  return (await loadProgress(store, series, chapter))?.page ?? 0;
+// Dónde abrir un capítulo que ahora tiene `total` páginas. Si tenía más y la guardada ya no existe, se empieza de
+// nuevo: abrir en la última lo daría por leído.
+export async function loadPage(store, series, chapter, total) {
+  const page = (await loadProgress(store, series, chapter))?.page ?? 0;
+  return page < total ? page : 0;
 }
 
 // Al llegar a la última página se olvida: la próxima lectura empieza desde el principio.
@@ -30,4 +33,15 @@ export async function loadLastChapterSlug(store, series) {
 
 export function saveLastChapterSlug(store, series, chapterSlug) {
   return store.setItemAsync(lastChapterKey(series), chapterSlug).catch(() => {});
+}
+
+// Sentido de lectura de cada serie: 'manga' (de derecha a izquierda) o 'comic'.
+const directionKey = (series) => `direction_${series}`.replace(/[^\w.-]/g, '_');
+
+export async function loadDirection(store, series) {
+  return (await store.getItemAsync(directionKey(series)).catch(() => null)) === 'manga' ? 'manga' : 'comic';
+}
+
+export function saveDirection(store, series, direction) {
+  return store.setItemAsync(directionKey(series), direction).catch(() => {});
 }

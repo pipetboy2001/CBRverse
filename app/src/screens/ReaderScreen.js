@@ -14,10 +14,11 @@ import { cascadeLayouts, cascadePosition } from '../readerMath';
 import { WHOLE_PAGE, frameFocus, readingSteps, zoneFrame } from '../panelMath';
 import PageTimeline from '../PageTimeline';
 import Skeleton from '../Skeleton';
-import { loadPage, savePage, saveLastChapterSlug } from '../readingProgress';
+import { loadDirection, loadPage, saveDirection, savePage, saveLastChapterSlug } from '../readingProgress';
 import { successFeedback } from '../haptics';
 import { useTheme } from '../theme';
 import {
+  READER_DIRECTIONS as DIRECTIONS,
   READER_MODE_KEY as MODE_KEY,
   READER_MODES as MODES,
   READER_ORIENTATION_KEY,
@@ -54,6 +55,7 @@ export default function ReaderScreen({ route, navigation }) {
   const [hint, setHint] = useState(true);
   const [size, setSize] = useState(null);
   const [mode, setMode] = useState('vertical');
+  const [direction, setDirection] = useState('comic');
   const [landscape, setLandscape] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -85,6 +87,7 @@ export default function ReaderScreen({ route, navigation }) {
     items.push({ type: 'end', ci });
   }
   const guided = mode === 'guided';
+  const rtl = direction === 'manga' && mode !== 'vertical'; // la cascada se lee igual en los dos sentidos
   const goToItem = (item, step = 0) => {
     setWholePage(false);
     setSpot({ item, step });
@@ -93,7 +96,7 @@ export default function ReaderScreen({ route, navigation }) {
   const nearby = guided
     ? [0, 1, 2, -1].map((d) => spot.item + d).filter((i) => items[i]?.type === 'page')
     : [];
-  const detected = useQueries({ queries: nearby.map((i) => panelsQuery(items[i].uri)) });
+  const detected = useQueries({ queries: nearby.map((i) => panelsQuery(items[i].uri, rtl)) });
   const pageCount = (ci) => results[ci - index]?.data?.images.length ?? 0;
   const lastLoaded = index + loadedCount - 1;
   const canLoadMore = lastLoaded < chapters.length - 1 && !!results[loadedCount - 1]?.data;
@@ -111,23 +114,32 @@ export default function ReaderScreen({ route, navigation }) {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    loadPage(storage, seriesSlug, chapters[index].slug).then((page) => {
-      if (cancelled) return;
-      restoreItem.current = page; // el capítulo inicial empieza en el elemento 0
-      reported.current = {};
-      setCurrent({ ci: index, page });
-      goToItem(page);
-      setResumedIndex(index);
-    });
     // Al abrir un capítulo (terminado o no) la serie entra/sube en el historial,
     // y "Continuar" en la pantalla de la serie recuerda que este es el que quedó a medias.
     saveLastChapterSlug(storage, seriesSlug, chapters[index].slug);
     touchOpenMutation.mutate({ seriesSlug, seriesTitle, cover });
+  }, [index]);
+
+  const firstCount = pageCount(index);
+  useEffect(() => {
+    if (!firstCount) return;
+    let cancelled = false;
+    Promise.all([
+      loadPage(storage, seriesSlug, chapters[index].slug, firstCount),
+      loadDirection(storage, seriesSlug),
+    ]).then(([page, savedDirection]) => {
+      if (cancelled) return;
+      restoreItem.current = page; // el capítulo inicial empieza en el elemento 0
+      reported.current = {};
+      setDirection(savedDirection);
+      setCurrent({ ci: index, page });
+      goToItem(page);
+      setResumedIndex(index);
+    });
     return () => {
       cancelled = true;
     };
-  }, [index]);
+  }, [index, firstCount]);
 
   const currentChapter = chapters[current.ci];
 
@@ -156,12 +168,12 @@ export default function ReaderScreen({ route, navigation }) {
   }, [current.ci, current.page, items.length, resumedIndex, index]);
 
   // El cartel de "tocá para avanzar/retroceder" aparece al abrir y cada vez que
-  // cambia de modo, porque las zonas tocables son distintas en libro y cascada.
+  // cambia de modo o de sentido, porque las zonas tocables son distintas.
   useEffect(() => {
     setHint(true);
     const t = setTimeout(() => setHint(false), 2500);
     return () => clearTimeout(t);
-  }, [mode]);
+  }, [mode, rtl]);
 
   const goTo = (newIndex) => {
     setZoomed(false);
@@ -173,13 +185,25 @@ export default function ReaderScreen({ route, navigation }) {
 
   const currentItem = () => (guided ? spot.item : (chapterStart[current.ci] ?? 0) + current.page);
 
-  const changeMode = (m) => {
-    if (m === mode) return;
-    restoreItem.current = currentItem(); // the list remounts; keep the reader on the same page
+  // the list remounts; keep the reader on the same page
+  const keepPage = () => {
+    restoreItem.current = currentItem();
     goToItem(restoreItem.current);
     setZoomed(false);
+  };
+
+  const changeMode = (m) => {
+    if (m === mode) return;
+    keepPage();
     setMode(m);
     storage.setItemAsync(MODE_KEY, m);
+  };
+
+  const changeDirection = (d) => {
+    if (d === direction) return;
+    keepPage();
+    setDirection(d);
+    saveDirection(storage, seriesSlug, d);
   };
 
   const toggleRotation = () => {
@@ -235,7 +259,7 @@ export default function ReaderScreen({ route, navigation }) {
   const pageW = size?.width;
   const pageH = size?.height;
   const layouts = ready && !paged ? cascadeLayouts(items, ratios, pageW, pageH) : null;
-  const listKey = `${mode}-${index}-${pageW}`;
+  const listKey = `${mode}-${rtl}-${index}-${pageW}`;
   const initialItem = Math.min(restoreItem.current, items.length - 1);
 
   // Al montar la lista arranca en initialItem: los toques avanzan desde ahí aunque aún no haya llegado un onScroll.
@@ -282,7 +306,7 @@ export default function ReaderScreen({ route, navigation }) {
             <Text style={styles.endTitle}>{next.title}</Text>
             {nextLoaded ? (
               <Text style={styles.endHint}>
-                <Ionicons name={paged ? 'arrow-forward' : 'arrow-down'} size={13} /> Sigue{' '}
+                <Ionicons name={!paged ? 'arrow-down' : rtl ? 'arrow-back' : 'arrow-forward'} size={13} /> Sigue{' '}
                 {paged ? 'deslizando' : 'bajando'} para empezar
               </Text>
             ) : (
@@ -299,14 +323,16 @@ export default function ReaderScreen({ route, navigation }) {
   const toggleControls = () => setControlsVisible((v) => !v);
   const hideControls = () => setControlsVisible(false);
 
+  const rightward = rtl ? -1 : 1; // hacia dónde se pasa al tocar la derecha o deslizar hacia la izquierda
+
   // Las zonas de los costados (libro) o arriba/abajo (cascada) avanzan o retroceden;
   // el centro solo muestra/oculta los controles. EDGE es la fracción de cada lado.
   const EDGE = 0.3;
 
   const onPageTap = (x) => {
     setHint(false);
-    if (x < pageW * EDGE) turnPage(-1);
-    else if (x > pageW * (1 - EDGE)) turnPage(1);
+    if (x < pageW * EDGE) turnPage(-rightward);
+    else if (x > pageW * (1 - EDGE)) turnPage(rightward);
     else toggleControls();
   };
 
@@ -314,7 +340,7 @@ export default function ReaderScreen({ route, navigation }) {
   const stepsOf = (i) => {
     const panels = detected[nearby.indexOf(i)]?.data;
     const ratio = ratios[items[i].uri];
-    return panels && ratio ? readingSteps(panels, ratio, items[i].page === 0) : [WHOLE_PAGE];
+    return panels && ratio ? readingSteps(panels, ratio, items[i].page === 0, rtl) : [WHOLE_PAGE];
   };
 
   // Las páginas vecinas ya esperan en el paso al que se llega: la primera viñeta al avanzar, la última al volver.
@@ -336,7 +362,7 @@ export default function ReaderScreen({ route, navigation }) {
   };
 
   const renderGuided = (item, i) => {
-    const page = { width: pageW, height: pageH, onTap: onPageTap, onSwipe: turnPanel };
+    const page = { width: pageW, height: pageH, onTap: onPageTap, onSwipe: (dir) => turnPanel(dir * rightward) };
     if (item.type === 'end') {
       return (
         <ZoomablePage {...page} focus={NO_FOCUS}>
@@ -385,6 +411,7 @@ export default function ReaderScreen({ route, navigation }) {
       ref={listRef}
       data={items}
       horizontal={paged}
+      inverted={rtl}
       pagingEnabled={paged}
       scrollEnabled={!zoomed && !guided} // con zoom o en viñetas, el arrastre es de ZoomablePage
       showsHorizontalScrollIndicator={false}
@@ -447,12 +474,12 @@ export default function ReaderScreen({ route, navigation }) {
 
       {ready && hint && (paged ? (
         <>
-          <View style={[styles.hintZoneV, styles.hintZoneBack, { left: 0 }]} pointerEvents="none">
-            <Ionicons name="chevron-back" size={20} color={styles.hintTextBack.color} />
+          <View style={[styles.hintZoneV, styles.hintZoneBack, rtl ? { right: 0 } : { left: 0 }]} pointerEvents="none">
+            <Ionicons name={rtl ? 'chevron-forward' : 'chevron-back'} size={20} color={styles.hintTextBack.color} />
             <Text style={styles.hintTextBack}>Retroceder</Text>
           </View>
-          <View style={[styles.hintZoneV, styles.hintZoneNext, { right: 0 }]} pointerEvents="none">
-            <Ionicons name="chevron-forward" size={20} color={styles.hintTextNext.color} />
+          <View style={[styles.hintZoneV, styles.hintZoneNext, rtl ? { left: 0 } : { right: 0 }]} pointerEvents="none">
+            <Ionicons name={rtl ? 'chevron-back' : 'chevron-forward'} size={20} color={styles.hintTextNext.color} />
             <Text style={styles.hintTextNext}>Avanzar</Text>
           </View>
         </>
@@ -496,21 +523,13 @@ export default function ReaderScreen({ route, navigation }) {
             {settingsOpen && (
               <View style={styles.settings}>
                 <Text style={styles.settingsLabel}>Modo de lectura</Text>
-                <View style={styles.segment}>
-                  {Object.entries(MODES).map(([key, m]) => (
-                    <Pressable
-                      key={key}
-                      onPress={() => changeMode(key)}
-                      style={[styles.segmentBtn, mode === key && { backgroundColor: c.primary }]}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: mode === key }}
-                    >
-                      <Ionicons name={m.icon} size={16} color={mode === key ? c.onPrimary : '#fff'} />
-                      <Text style={[styles.segmentText, mode === key && { color: c.onPrimary }]}>{m.label}</Text>
-                    </Pressable>
-                  ))}
-                </View>
+                <Segment options={MODES} value={mode} onChange={changeMode} />
                 <Text style={styles.settingsHint}>{MODES[mode].hint}</Text>
+                <Text style={styles.settingsLabel}>Sentido de esta serie</Text>
+                <Segment options={DIRECTIONS} value={direction} onChange={changeDirection} />
+                <Text style={styles.settingsHint}>
+                  {paged ? DIRECTIONS[direction].hint : 'En Cascada se lee hacia abajo en los dos sentidos.'}
+                </Text>
                 <Text style={styles.settingsLabel}>Zoom</Text>
                 <Text style={styles.settingsHint}>
                   Pellizca o toca dos veces una página para acercar. Arrastra para moverte y toca dos veces para volver.
@@ -519,23 +538,23 @@ export default function ReaderScreen({ route, navigation }) {
             )}
 
             {total > 0 && (
-              <View style={styles.timelineRow}>
+              <View style={[styles.timelineRow, rtl && { flexDirection: 'row-reverse' }]}>
                 <Pressable
                   disabled={current.ci <= 0}
                   onPress={() => goTo(current.ci - 1)}
                   style={[styles.roundBtn, current.ci <= 0 && styles.disabled]}
                   accessibilityLabel="Número anterior"
                 >
-                  <Ionicons name="chevron-back" size={22} color="#fff" />
+                  <Ionicons name={rtl ? 'chevron-forward' : 'chevron-back'} size={22} color="#fff" />
                 </Pressable>
-                <PageTimeline page={current.page} total={total} onChange={jumpTo} />
+                <PageTimeline page={current.page} total={total} rtl={rtl} onChange={jumpTo} />
                 <Pressable
                   disabled={current.ci >= chapters.length - 1}
                   onPress={() => goTo(current.ci + 1)}
                   style={[styles.roundBtn, current.ci >= chapters.length - 1 && styles.disabled]}
                   accessibilityLabel="Número siguiente"
                 >
-                  <Ionicons name="chevron-forward" size={22} color="#fff" />
+                  <Ionicons name={rtl ? 'chevron-back' : 'chevron-forward'} size={22} color="#fff" />
                 </Pressable>
               </View>
             )}
@@ -583,6 +602,26 @@ function Shade({ left, top, width, height }) {
       <View style={[styles.shade, { left: 0, right: 0, top: top + height, bottom: 0 }]} />
       <View style={[styles.shade, { left: 0, width: left, top, height }]} />
       <View style={[styles.shade, { left: left + width, right: 0, top, height }]} />
+    </View>
+  );
+}
+
+function Segment({ options, value, onChange }) {
+  const { colors: c } = useTheme();
+  return (
+    <View style={styles.segment}>
+      {Object.entries(options).map(([key, o]) => (
+        <Pressable
+          key={key}
+          onPress={() => onChange(key)}
+          style={[styles.segmentBtn, value === key && { backgroundColor: c.primary }]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: value === key }}
+        >
+          <Ionicons name={o.icon} size={16} color={value === key ? c.onPrimary : '#fff'} />
+          <Text style={[styles.segmentText, value === key && { color: c.onPrimary }]}>{o.label}</Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
