@@ -6,6 +6,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from './src/queryClient';
+import { useResumeDownloads } from './src/queries';
 import { AuthProvider, useAuth } from './src/AuthContext';
 import { ThemeProvider, useTheme } from './src/theme';
 import { CoverCacheProvider } from './src/coverCache';
@@ -122,6 +123,7 @@ function ThemedNavigation() {
 }
 
 export default function App() {
+  useResumeDownloads();
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
