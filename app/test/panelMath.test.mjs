@@ -31,6 +31,11 @@ test('a big zone is shown whole and then in overlapping parts that cover it', ()
   assert.strictEqual(readingSteps([WHOLE_PAGE], 0.77, false).length, 3);
 });
 
+test('in manga the parts of a zone go from right to left, still from top to bottom', () => {
+  const [, a, b, c, d] = readingSteps([WHOLE_PAGE], 1.5, false);
+  assert.deepStrictEqual(readingSteps([WHOLE_PAGE], 1.5, false, true), [WHOLE_PAGE, b, a, d, c]);
+});
+
 test('the focus centers the panel and fits it in the view with some margin', () => {
   const ratio = 1.5; // page drawn at 390x585, centered in 390x844
   const zone = [0.5, 0, 1, 0.25];

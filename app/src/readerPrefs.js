@@ -16,6 +16,12 @@ export const READER_MODES = {
   }),
 };
 
+// Se elige por serie (ver loadDirection).
+export const READER_DIRECTIONS = {
+  comic: { label: 'Cómic', icon: 'arrow-forward', hint: 'Se lee de izquierda a derecha.' },
+  manga: { label: 'Manga', icon: 'arrow-back', hint: 'Se lee de derecha a izquierda: la izquierda avanza.' },
+};
+
 export const READER_ORIENTATIONS = {
   portrait: { label: 'Vertical', icon: 'phone-portrait-outline' },
   landscape: { label: 'Horizontal', icon: 'phone-landscape-outline' },

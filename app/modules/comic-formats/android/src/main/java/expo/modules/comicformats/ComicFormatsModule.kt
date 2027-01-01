@@ -57,13 +57,13 @@ class ComicFormatsModule : Module() {
     }
 
     // Viñetas de una página en orden de lectura, cada una como [x0, y0, x1, y1] de 0 a 1.
-    AsyncFunction("detectPanels") { source: String ->
+    AsyncFunction("detectPanels") { source: String, rtl: Boolean ->
       val bitmap = loadSmall(source)
       val pixels = IntArray(bitmap.width * bitmap.height)
       bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
       val detector = PanelDetector(pixels, bitmap.width, bitmap.height)
       bitmap.recycle()
-      detector.detect()
+      detector.detect(rtl)
     }
   }
 
