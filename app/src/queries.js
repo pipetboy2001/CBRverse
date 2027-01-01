@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import ComicFormats from '../modules/comic-formats';
 import * as api from './api';
 import { LOCAL_SUPPORTED, deleteLocalSeries, isLocal, listLocal } from './localComics';
 import { listDownloads, deleteDownloadedSeries } from './downloads';
@@ -65,6 +66,14 @@ export const chapterQuery = (seriesSlug, chapterSlug) => ({
   queryKey: ['chapter', seriesSlug, chapterSlug],
   queryFn: () => api.getChapter(seriesSlug, chapterSlug),
   enabled: !!seriesSlug && !!chapterSlug,
+});
+
+// Viñetas de una página, para el modo Viñetas. Si falla se muestra la página entera.
+export const panelsQuery = (uri) => ({
+  queryKey: ['panels', uri],
+  queryFn: () => ComicFormats.detectPanels(uri),
+  staleTime: Infinity,
+  retry: false,
 });
 
 export function useLocalComicsQuery() {

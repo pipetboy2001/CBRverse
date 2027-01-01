@@ -8,7 +8,7 @@ function bust(uri, version) {
   return `${uri}${uri.includes('?') ? '&' : '?'}cb=${version}`;
 }
 
-export default function CoverImage({ uri, style, resizeMode }) {
+export default function CoverImage({ uri, style, resizeMode, blurRadius }) {
   const { version } = useCoverCache();
   const opacity = useRef(new Animated.Value(0)).current;
 
@@ -27,6 +27,7 @@ export default function CoverImage({ uri, style, resizeMode }) {
       source={{ uri: bust(uri, version) }}
       style={[style, { opacity }]}
       resizeMode={resizeMode}
+      blurRadius={blurRadius}
       onLoad={onLoad}
     />
   );

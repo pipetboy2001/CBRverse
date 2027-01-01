@@ -6,7 +6,7 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getSavedSeries } from './api';
 import { isLocal } from './localComics';
 import { countNew, loadKnown, startFollowing } from './follow';
-import { loadLastChapterSlug } from './readingProgress';
+import { loadLastChapterSlug, loadProgress } from './readingProgress';
 import { resumeIndex, seriesQuery, useLibraryQuery, useLocalComicsQuery } from './queries';
 import { useAuth, storage } from './AuthContext';
 
@@ -28,6 +28,12 @@ export const lastChapterQuery = (slug) => ({
   queryFn: () => loadLastChapterSlug(storage, slug),
 });
 
+const pageProgressQuery = (slug, chapterSlug) => ({
+  queryKey: ['pageProgress', slug, chapterSlug],
+  queryFn: () => loadProgress(storage, slug, chapterSlug),
+  enabled: !!chapterSlug,
+});
+
 const newCount = (series, known) => (series && !series.offline && known ? countNew(series, known) : 0);
 
 export function useNewCount(slug) {
@@ -44,7 +50,8 @@ export function useStartFollowing() {
     queryClient.setQueryData(['known', series.slug], await startFollowing(storage, series.slug, series.chapters));
 }
 
-// Series guardadas (o importadas) ya empezadas y con algo pendiente; primero las que tienen números nuevos.
+// Series guardadas (o importadas) ya empezadas y con algo pendiente. La primera es la última que se leyó;
+// del resto, van antes las que tienen números nuevos. `progress`: { page, total } si el número quedó a medias.
 // Mientras una se consulta, va sin `series`. Una terminada vuelve sola cuando sale otro número.
 export function useContinueReading() {
   const { token } = useAuth();
@@ -65,24 +72,30 @@ export function useContinueReading() {
   const series = useQueries({ queries: started.map((s) => freshSeriesQuery(s.slug, token)) });
   const known = useQueries({ queries: started.map((s, i) => knownQuery(s.slug, series[i].data)) });
   const last = useQueries({ queries: started.map((s) => lastChapterQuery(s.slug)) });
+  const indexes = started.map((_, i) => (series[i].data ? resumeIndex(series[i].data, last[i].data) : null));
+  const progress = useQueries({
+    queries: started.map((s, i) => pageProgressQuery(s.slug, series[i].data?.chapters[indexes[i]]?.slug)),
+  });
 
   useFocusEffect(
     useCallback(() => {
       queryClient.invalidateQueries({ queryKey: ['lastChapter'] });
+      queryClient.invalidateQueries({ queryKey: ['pageProgress'] });
       queryClient.refetchQueries({ queryKey: ['series'], type: 'active', stale: true });
     }, [queryClient])
   );
 
-  return started
+  const [current, ...rest] = started
     .map((s, i) => ({
       slug: s.slug,
       title: s.title,
       cover: s.cover,
       failed: series[i].isError,
       series: series[i].data,
-      index: series[i].data ? resumeIndex(series[i].data, last[i].data) : null,
+      index: indexes[i],
+      progress: progress[i].data,
       newCount: newCount(series[i].data, known[i].data),
     }))
-    .filter((s) => !s.failed && s.index !== -1)
-    .sort((a, b) => (b.newCount > 0) - (a.newCount > 0));
+    .filter((s) => !s.failed && s.index !== -1);
+  return current ? [current, ...rest.sort((a, b) => (b.newCount > 0) - (a.newCount > 0))] : [];
 }

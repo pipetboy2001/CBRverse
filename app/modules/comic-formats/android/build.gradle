@@ -22,4 +22,5 @@ dependencies {
   // 7-Zip (LGPL + restricción UnRAR) para RAR y ZIP cifrados; PDFium (Apache 2.0 / BSD) para PDF.
   implementation 'com.github.omicronapps:7-Zip-JBinding-4Android:Release-16.02-2.03'
   implementation 'io.legere:pdfiumandroid:1.0.35'
+  implementation 'com.facebook.react:react-android' // trae Fresco, que guarda las páginas que muestra <Image>
 }
