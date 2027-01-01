@@ -6,11 +6,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQueries } from '@tanstack/react-query';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import { chapterQuery, useMarkReadMutation, useTouchSeriesOpenMutation } from '../queries';
+import { chapterQuery, panelsQuery, useMarkReadMutation, useTouchSeriesOpenMutation } from '../queries';
 import { useAuth, storage } from '../AuthContext';
 import ZoomablePage from '../ZoomablePage';
 import PageImage from '../PageImage';
 import { cascadeLayouts, cascadePosition } from '../readerMath';
+import { WHOLE_PAGE, frameFocus, readingSteps, zoneFrame } from '../panelMath';
 import PageTimeline from '../PageTimeline';
 import Skeleton from '../Skeleton';
 import { loadPage, savePage, saveLastChapterSlug } from '../readingProgress';
@@ -31,6 +32,8 @@ const lockOrientation = (landscape) =>
 const PRELOAD_AHEAD = 6; // páginas que se bajan por adelantado
 const PRELOAD_BEHIND = 3; // y hacia atrás, por si se retomó a mitad del capítulo
 const TAP_SCROLL = 0.75; // fracción de pantalla que avanza un toque en cascada
+const LAST_STEP = -1;
+const NO_FOCUS = { scale: 1, x: 0, y: 0 };
 
 export default function ReaderScreen({ route, navigation }) {
   // suppressDeactivateWarnings: en navegadores sin Wake Lock, desactivar lanza un error.
@@ -55,6 +58,9 @@ export default function ReaderScreen({ route, navigation }) {
   const [zoomed, setZoomed] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Modo Viñetas: el elemento de la lista que se está viendo y en qué paso va (ver readingSteps).
+  const [spot, setSpot] = useState({ item: 0, step: 0 });
+  const [wholePage, setWholePage] = useState(false);
   // Chapters are chained: the list holds chapters[index .. index + loadedCount - 1].
   const [loadedCount, setLoadedCount] = useState(1);
   const [current, setCurrent] = useState({ ci: index, page: 0 });
@@ -74,10 +80,20 @@ export default function ReaderScreen({ route, navigation }) {
     const ci = index + k;
     chapterStart[ci] = items.length;
     r.data.images.forEach((uri, page) =>
-      items.push({ type: 'page', uri, ci, page, last: page === r.data.images.length - 1 })
+      items.push({ type: 'page', uri, ci, page, total: r.data.images.length, last: page === r.data.images.length - 1 })
     );
     items.push({ type: 'end', ci });
   }
+  const guided = mode === 'guided';
+  const goToItem = (item, step = 0) => {
+    setWholePage(false);
+    setSpot({ item, step });
+  };
+  // La página actual y sus vecinas, para que al llegar ya se sepa dónde están sus viñetas.
+  const nearby = guided
+    ? [0, 1, 2, -1].map((d) => spot.item + d).filter((i) => items[i]?.type === 'page')
+    : [];
+  const detected = useQueries({ queries: nearby.map((i) => panelsQuery(items[i].uri)) });
   const pageCount = (ci) => results[ci - index]?.data?.images.length ?? 0;
   const lastLoaded = index + loadedCount - 1;
   const canLoadMore = lastLoaded < chapters.length - 1 && !!results[loadedCount - 1]?.data;
@@ -101,6 +117,7 @@ export default function ReaderScreen({ route, navigation }) {
       restoreItem.current = page; // el capítulo inicial empieza en el elemento 0
       reported.current = {};
       setCurrent({ ci: index, page });
+      goToItem(page);
       setResumedIndex(index);
     });
     // Al abrir un capítulo (terminado o no) la serie entra/sube en el historial,
@@ -150,14 +167,16 @@ export default function ReaderScreen({ route, navigation }) {
     setZoomed(false);
     setLoadedCount(1);
     setCurrent({ ci: newIndex, page: 0 });
+    goToItem(0);
     navigation.setParams({ index: newIndex });
   };
 
-  const currentItem = () => (chapterStart[current.ci] ?? 0) + current.page;
+  const currentItem = () => (guided ? spot.item : (chapterStart[current.ci] ?? 0) + current.page);
 
   const changeMode = (m) => {
     if (m === mode) return;
     restoreItem.current = currentItem(); // the list remounts; keep the reader on the same page
+    goToItem(restoreItem.current);
     setZoomed(false);
     setMode(m);
     storage.setItemAsync(MODE_KEY, m);
@@ -175,16 +194,18 @@ export default function ReaderScreen({ route, navigation }) {
 
   const jumpTo = (page) => {
     if (paged) setZoomed(false); // la página de destino está sin zoom; la cascada entera conserva el suyo
-    listRef.current?.scrollToIndex({ index: chapterStart[current.ci] + page, animated: false });
+    const item = chapterStart[current.ci] + page;
+    goToItem(item);
+    listRef.current?.scrollToIndex({ index: item, animated: false });
   };
 
   // done: se vio el final del capítulo.
-  const reportPosition = ({ ci, page, done }) => {
+  const reportPosition = ({ ci, page, total, done }) => {
     const prev = reported.current;
     if (prev.ci === ci && prev.page === page && prev.done === done) return;
     reported.current = { ci, page, done };
     setCurrent({ ci, page });
-    savePage(storage, seriesSlug, chapters[ci].slug, page, done);
+    savePage(storage, seriesSlug, chapters[ci].slug, { page, total, done });
     // Recién al ver la última página se cuenta el capítulo como leído (antes se
     // marcaba apenas se abría, así que el historial y "continuar" lo saltaban
     // aunque hubieran quedado hojas sin ver).
@@ -201,14 +222,14 @@ export default function ReaderScreen({ route, navigation }) {
     }
   };
 
-  // Solo modo libro; la cascada usa onCascadeScroll. FlatList exige que esta función no cambie.
+  // Solo de a una página; la cascada usa onCascadeScroll. FlatList exige que esta función no cambie.
   const onViewableItemsChanged = useRef(({ viewableItems }) => {
     const seen = viewableItems.find((v) => v.item?.type === 'page');
-    if (seen) reportPosition({ ci: seen.item.ci, page: seen.item.page, done: seen.item.last });
+    if (seen) reportPosition({ ci: seen.item.ci, page: seen.item.page, total: seen.item.total, done: seen.item.last });
   }).current;
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 60 }).current;
 
-  const paged = mode === 'paged';
+  const paged = mode !== 'vertical'; // de a una página por pantalla: libro y viñetas
   const ready = items.length > 0 && size && resumedIndex === index;
   const failed = results[0]?.isError;
   const pageW = size?.width;
@@ -224,7 +245,8 @@ export default function ReaderScreen({ route, navigation }) {
 
   const onCascadeScroll = (e) => {
     scrollY.current = e.nativeEvent.contentOffset.y;
-    reportPosition(cascadePosition(items, layouts, scrollY.current, pageH));
+    const position = cascadePosition(items, layouts, scrollY.current, pageH);
+    reportPosition({ ...position, total: pageCount(position.ci) });
   };
   // Con zoom, ZoomablePage mueve la lista (ver su prop scroll).
   const cascadeScroll = {
@@ -288,7 +310,55 @@ export default function ReaderScreen({ route, navigation }) {
     else toggleControls();
   };
 
+  // Mientras no se sepa dónde están las viñetas (o si no se pudo), la página se ve entera.
+  const stepsOf = (i) => {
+    const panels = detected[nearby.indexOf(i)]?.data;
+    const ratio = ratios[items[i].uri];
+    return panels && ratio ? readingSteps(panels, ratio, items[i].page === 0) : [WHOLE_PAGE];
+  };
+
+  // Las páginas vecinas ya esperan en el paso al que se llega: la primera viñeta al avanzar, la última al volver.
+  const stepAt = (i, steps) => {
+    if (i !== spot.item) return i < spot.item ? steps.length - 1 : 0;
+    return spot.step === LAST_STEP ? steps.length - 1 : Math.min(spot.step, steps.length - 1);
+  };
+
+  const turnPanel = (dir) => {
+    hideControls();
+    setHint(false);
+    const steps = stepsOf(spot.item);
+    const step = stepAt(spot.item, steps) + dir;
+    if (!wholePage && step >= 0 && step < steps.length) return setSpot({ item: spot.item, step });
+    const item = Math.min(Math.max(spot.item + dir, 0), items.length - 1);
+    if (item === spot.item) return;
+    goToItem(item, dir > 0 ? 0 : LAST_STEP);
+    listRef.current?.scrollToIndex({ index: item, animated: true });
+  };
+
+  const renderGuided = (item, i) => {
+    const page = { width: pageW, height: pageH, onTap: onPageTap, onSwipe: turnPanel };
+    if (item.type === 'end') {
+      return (
+        <ZoomablePage {...page} focus={NO_FOCUS}>
+          {renderEndCard(item.ci)}
+        </ZoomablePage>
+      );
+    }
+    const viewW = pageW - insetX * 2;
+    const viewH = pageH - insetY * 2;
+    const steps = stepsOf(i);
+    const zone = wholePage && i === spot.item ? WHOLE_PAGE : steps[stepAt(i, steps)];
+    const frame = zone !== WHOLE_PAGE && zoneFrame(zone, ratios[item.uri], viewW, viewH);
+    return (
+      <ZoomablePage {...page} insetX={insetX} insetY={insetY} focus={frame ? frameFocus(frame, viewW, viewH) : NO_FOCUS}>
+        <PageImage uri={item.uri} onRatio={saveRatio} style={{ width: '100%', height: '100%' }} />
+        {frame && <Shade {...frame} />}
+      </ZoomablePage>
+    );
+  };
+
   const turnPage = (dir) => {
+    if (guided) return turnPanel(dir);
     hideControls();
     if (!paged) {
       const offset = Math.max(scrollY.current + dir * pageH * TAP_SCROLL, 0);
@@ -316,7 +386,7 @@ export default function ReaderScreen({ route, navigation }) {
       data={items}
       horizontal={paged}
       pagingEnabled={paged}
-      scrollEnabled={!zoomed} // con zoom, el arrastre es de ZoomablePage
+      scrollEnabled={!zoomed && !guided} // con zoom o en viñetas, el arrastre es de ZoomablePage
       showsHorizontalScrollIndicator={false}
       initialScrollIndex={initialItem}
       getItemLayout={(_, i) => (paged ? { length: pageW, offset: pageW * i, index: i } : layouts[i])}
@@ -331,8 +401,10 @@ export default function ReaderScreen({ route, navigation }) {
       onEndReached={loadNext}
       onEndReachedThreshold={3}
       windowSize={5}
-      renderItem={({ item }) =>
-        item.type === 'end' ? (
+      renderItem={({ item, index: i }) =>
+        guided ? (
+          renderGuided(item, i)
+        ) : item.type === 'end' ? (
           renderEndCard(item.ci)
         ) : paged ? (
           <ZoomablePage width={pageW} height={pageH} insetX={insetX} insetY={insetY} onTap={onPageTap} onZoomChange={setZoomed}>
@@ -478,8 +550,18 @@ export default function ReaderScreen({ route, navigation }) {
               <ActionButton
                 icon={MODES[mode].icon}
                 label={MODES[mode].label}
-                onPress={() => changeMode(paged ? 'vertical' : 'paged')}
+                onPress={() => {
+                  const modes = Object.keys(MODES);
+                  changeMode(modes[(modes.indexOf(mode) + 1) % modes.length]);
+                }}
               />
+              {guided && (
+                <ActionButton
+                  icon={wholePage ? 'contract' : 'expand'}
+                  label={wholePage ? 'Ver viñeta' : 'Ver página'}
+                  onPress={() => setWholePage((w) => !w)}
+                />
+              )}
               <ActionButton
                 icon={READER_ORIENTATIONS[landscape ? 'portrait' : 'landscape'].icon}
                 label={READER_ORIENTATIONS[landscape ? 'portrait' : 'landscape'].label}
@@ -489,6 +571,18 @@ export default function ReaderScreen({ route, navigation }) {
           </View>
         </>
       )}
+    </View>
+  );
+}
+
+// Oscurece la página alrededor de la viñeta.
+function Shade({ left, top, width, height }) {
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <View style={[styles.shade, { left: 0, right: 0, top: 0, height: top }]} />
+      <View style={[styles.shade, { left: 0, right: 0, top: top + height, bottom: 0 }]} />
+      <View style={[styles.shade, { left: 0, width: left, top, height }]} />
+      <View style={[styles.shade, { left: left + width, right: 0, top, height }]} />
     </View>
   );
 }
@@ -505,6 +599,7 @@ function ActionButton({ icon, label, active, onPress }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
   error: { color: '#f66', textAlign: 'center', marginTop: 120 },
+  shade: { position: 'absolute', backgroundColor: 'rgba(0, 0, 0, 0.65)' },
   loadingPage: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   loadingPageSkeleton: { width: '80%', aspectRatio: 2 / 3, borderRadius: 8, backgroundColor: '#242424' },
   disabled: { opacity: 0.35 },

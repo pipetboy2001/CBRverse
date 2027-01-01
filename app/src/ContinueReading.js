@@ -17,12 +17,74 @@ export function NewBadge({ count, style }) {
   );
 }
 
-// Fila de Biblioteca: tocar sigue leyendo donde quedó; mantener presionado abre la serie.
+function ProgressBar({ progress, color, trackColor }) {
+  const s = useThemedStyles(makeStyles);
+  if (!progress?.total) return null;
+  return (
+    <View style={[s.track, { backgroundColor: trackColor }]}>
+      <View style={[s.fill, { width: `${((progress.page + 1) / progress.total) * 100}%`, backgroundColor: color }]} />
+    </View>
+  );
+}
+
+const pageLabel = ({ page, total }) => `Página ${page + 1}${total ? ` de ${total}` : ''}`;
+const issueOf = (item) => item.series && issueLabel(item.series.chapters[item.index].title);
+
+const pressProps = (item, resume, openSeries) => {
+  const issue = issueOf(item);
+  return {
+    onPress: () => resume(item),
+    onLongPress: () => openSeries(item),
+    accessibilityRole: 'button',
+    accessibilityLabel: issue
+      ? [`Seguir ${item.title}`, issue, item.progress && pageLabel(item.progress)].filter(Boolean).join(', ')
+      : item.title,
+    accessibilityHint: 'Mantén presionado para ver la serie',
+  };
+};
+
+// Lo último que se leyó, en grande. El fondo es su portada oscurecida, así que el texto es claro en todos los temas.
+function Hero({ item, ...press }) {
+  const { colors: c } = useTheme();
+  const s = useThemedStyles(makeStyles);
+  const issue = issueOf(item);
+  return (
+    <Pressable style={s.hero} {...press}>
+      <CoverImage uri={item.cover} style={StyleSheet.absoluteFill} blurRadius={12} />
+      <View style={[StyleSheet.absoluteFill, s.heroShade]} />
+      <CoverImage uri={item.cover} style={s.heroCover} />
+      <View style={s.heroInfo}>
+        <NewBadge count={item.newCount} />
+        <Text style={s.heroTitle} numberOfLines={3}>
+          {item.title}
+        </Text>
+        {issue ? (
+          <>
+            <Text style={s.heroText} numberOfLines={1}>
+              {issue}
+            </Text>
+            {item.progress && <Text style={s.heroText}>{pageLabel(item.progress)}</Text>}
+            <ProgressBar progress={item.progress} color="#fff" trackColor="rgba(255, 255, 255, 0.3)" />
+            <View style={s.heroBtn}>
+              <Ionicons name="play" size={14} color={c.onPrimary} />
+              <Text style={s.heroBtnText}>{item.progress ? 'Continuar' : 'Leer'}</Text>
+            </View>
+          </>
+        ) : (
+          <ActivityIndicator size="small" color="#fff" style={s.loading} />
+        )}
+      </View>
+    </Pressable>
+  );
+}
+
+// Parte de arriba de Biblioteca: tocar sigue leyendo donde quedó; mantener presionado abre la serie.
 export default function ContinueReading({ navigation }) {
   const items = useContinueReading();
   const { colors: c } = useTheme();
   const s = useThemedStyles(makeStyles);
   if (!items.length) return null;
+  const [current, ...rest] = items;
 
   const openSeries = (item) => navigation.navigate('Series', { slug: item.slug, title: item.title });
   const resume = (item) =>
@@ -39,23 +101,17 @@ export default function ContinueReading({ navigation }) {
   return (
     <View>
       <Text style={s.heading}>Seguir leyendo</Text>
+      <Hero key={current.slug} item={current} {...pressProps(current, resume, openSeries)} />
       <FlatList
         horizontal
-        data={items}
+        data={rest}
         keyExtractor={(i) => i.slug}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={s.row}
+        contentContainerStyle={rest.length > 0 && s.row}
         renderItem={({ item }) => {
-          const next = item.series && issueLabel(item.series.chapters[item.index].title);
+          const next = issueOf(item);
           return (
-            <Pressable
-              style={s.card}
-              onPress={() => resume(item)}
-              onLongPress={() => openSeries(item)}
-              accessibilityRole="button"
-              accessibilityLabel={next ? `Seguir ${item.title}, ${next}` : item.title}
-              accessibilityHint="Mantén presionado para ver la serie"
-            >
+            <Pressable style={s.card} {...pressProps(item, resume, openSeries)}>
               <CoverImage uri={item.cover} style={s.cover} />
               <View style={s.info}>
                 <Text style={s.title} numberOfLines={2}>
@@ -71,6 +127,7 @@ export default function ContinueReading({ navigation }) {
                 ) : (
                   <ActivityIndicator size="small" color={c.textMuted} style={s.loading} />
                 )}
+                <ProgressBar progress={item.progress} color={c.primary} trackColor={c.surfaceHigh} />
                 <NewBadge count={item.newCount} />
               </View>
             </Pressable>
@@ -84,7 +141,27 @@ export default function ContinueReading({ navigation }) {
 const makeStyles = (c) =>
   StyleSheet.create({
     heading: { color: c.text, fontSize: 15, fontWeight: '700', marginHorizontal: 12, marginTop: 12, marginBottom: 8 },
-    row: { paddingHorizontal: 12, gap: 10 },
+    hero: { flexDirection: 'row', gap: 14, marginHorizontal: 12, padding: 14, borderRadius: 16, overflow: 'hidden', backgroundColor: '#222' },
+    heroShade: { backgroundColor: 'rgba(0, 0, 0, 0.65)' },
+    heroCover: { width: 116, height: 174, borderRadius: 8, backgroundColor: '#333' },
+    heroInfo: { flex: 1, justifyContent: 'center', gap: 6 },
+    heroTitle: { color: '#fff', fontSize: 20, fontWeight: '800' },
+    heroText: { color: '#e4e4e8', fontSize: 14 },
+    heroBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: 6,
+      marginTop: 6,
+      paddingHorizontal: 16,
+      paddingVertical: 9,
+      borderRadius: 20,
+      backgroundColor: c.primary,
+    },
+    heroBtnText: { color: c.onPrimary, fontSize: 14, fontWeight: '700' },
+    track: { height: 4, borderRadius: 2, overflow: 'hidden' },
+    fill: { height: '100%' },
+    row: { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
     card: { flexDirection: 'row', gap: 10, width: 210, padding: 8, borderRadius: 12, backgroundColor: c.surface },
     cover: { width: 52, height: 78, borderRadius: 6, backgroundColor: c.surfaceHigh },
     info: { flex: 1, justifyContent: 'center', gap: 4 },
